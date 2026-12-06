@@ -31,15 +31,18 @@ test("header and loader use the logo; favicon is an inline SVG data URI", () => 
   assert.match(html, /rel="icon" href="data:image\/svg\+xml,/);
 });
 
-test("scroll fix: auto-load never scrolls; scrollIntoView is gated", () => {
+test("scroll fix: no auto-load; scrollIntoView is user-initiated only", () => {
   const main = read("app/main.js");
   assert.match(main, /history\.scrollRestoration = "manual"/);
-  assert.match(main, /renderReport\(bundledSample\(\), \{ scroll: false \}\)/);
+  // The bundled sample must NEVER auto-load: no renderReport call on load.
+  assert.doesNotMatch(main, /renderReport\(bundledSample\(\)/);
   assert.match(main, /function renderReport\(sample, options = \{\}\)/);
   assert.match(main, /if \(shouldScroll\) els\.reportCard\.scrollIntoView/);
-  // No other unconditional scrollIntoView call may exist.
+  // Exactly 2 scrollIntoView calls: the gated one in renderReport, and
+  // the one in activateTab("how") — both only run after a user action.
   const calls = main.match(/\.scrollIntoView\(/g) || [];
-  assert.equal(calls.length, 1, `expected exactly 1 scrollIntoView call, found ${calls.length}`);
+  assert.equal(calls.length, 2, `expected exactly 2 scrollIntoView calls, found ${calls.length}`);
+  assert.match(main, /if \(name === "how"\)/);
 });
 
 test("live demo UI: env status line and one-tap BONK pool button exist", () => {
@@ -217,41 +220,65 @@ test("clean-website UX: hero is compact — one-line headline and sub", () => {
   assert.doesNotMatch(html, /in dollars, not vibes/);
 });
 
-test("clean-website UX: only the summary group is open by default", () => {
+test("visible tabs: 5 tabs replace the hidden details groups, Summary active by default", () => {
   const html = read("app/index.html");
+  const main = read("app/main.js");
+  // Only the standalone How-it-works section still uses <details>; the
+  // report card has none — its features are visible as tabs.
   const groups = [...html.matchAll(/<details class="group"([^>]*)>/g)];
-  assert.equal(groups.length, 6, `expected 6 collapsible groups (5 report + how-it-works), found ${groups.length}`);
-  const open = groups.filter((g) => /\bopen\b/.test(g[1]));
-  assert.equal(open.length, 1, `expected exactly 1 group open by default, found ${open.length}`);
-  // The open group is identified by its <summary>, which follows the tag
-  // (the tag itself contains no summary text).
-  const openSummary = html.slice(open[0].index).match(/<summary>([^<]*)<\/summary>/);
-  assert.ok(openSummary, "open group must have a <summary>");
-  assert.match(openSummary[1], /Summary/);
-  // Every feature section still exists inside a group.
+  assert.equal(groups.length, 1, `expected 1 collapsible group left (how-panel), found ${groups.length}`);
+  const reportCard = html.slice(html.indexOf('id="report-card"'), html.indexOf('id="how-panel"'));
+  assert.doesNotMatch(reportCard, /<details/);
+  // The tab bar has exactly the 5 tabs, in order.
+  const tabs = [...html.matchAll(/role="tab"[^>]*data-tab="(\w+)"[^>]*>([^<]*)</g)];
+  assert.deepEqual(tabs.map((t) => t[1]), ["summary", "fills", "pools", "compare", "how"]);
+  assert.deepEqual(tabs.map((t) => t[2]), ["Summary", "Fills", "Pools", "Compare &amp; share", "How it works"]);
+  // Summary is the selected tab and its panel is the only one not hidden.
+  assert.match(html, /id="tab-btn-summary"[^>]*aria-selected="true"/);
+  assert.match(html, /id="tab-summary"[^>]*aria-labelledby="tab-btn-summary">/);
+  for (const panel of ["fills", "pools", "compare"]) {
+    assert.match(html, new RegExp(`id="tab-${panel}"[^>]*hidden`), `${panel} panel must start hidden`);
+  }
+  // Switching is wired: click a tab -> activateTab, which shows its panel.
+  assert.match(main, /function activateTab\(name\)/);
+  assert.match(main, /els\.reportTabs\.addEventListener\("click"/);
+  assert.match(main, /activateTab\("summary"\)/);
+  // Every feature section still exists inside a tab panel.
   for (const id of ["cap-slider", "dex-list", "dist-list", "trades-table",
     "pool-watch-list", "pool-health-list", "best-hour-list",
     "compare-file", "receipt-rows", "export-json"]) {
-    assert.match(html, new RegExp(`id="${id}"`), `${id} must survive the restructure`);
+    assert.match(reportCard, new RegExp(`id="${id}"`), `${id} must survive the restructure`);
   }
 });
 
-test("compact Summary: verdict + stats only — cap simulator and size live in their own closed group", () => {
+test("Summary tab: verdict + stats + cap simulator + size, nothing else in it", () => {
   const html = read("app/index.html");
-  // The open group is the Summary; it must hold the verdict and the stats
-  // grid and nothing else — no cap simulator, no size section.
-  const openMatch = html.match(/<details class="group" open>([\s\S]*?)<\/details>/);
-  assert.ok(openMatch, "one group must be open by default");
-  assert.match(openMatch[1], /Summary — verdict and totals/);
-  assert.match(openMatch[1], /id="verdict-text"/);
-  assert.match(openMatch[1], /id="report-stats"/);
-  assert.doesNotMatch(openMatch[1], /cap-slider/);
-  assert.doesNotMatch(openMatch[1], /size-cards/);
-  // Cap simulator + size section still exist, in a closed group of their own.
-  assert.match(html, /<details class="group">\s*<summary>What if you capped slippage\?/);
-  const capGroup = html.slice(html.indexOf("What if you capped slippage?"));
-  assert.match(capGroup.slice(0, 4000), /id="cap-slider"/);
-  assert.match(capGroup.slice(0, 4000), /id="size-cards"/);
+  const summary = html.slice(html.indexOf('id="tab-summary"'), html.indexOf('id="tab-fills"'));
+  assert.match(summary, /id="verdict-text"/);
+  assert.match(summary, /id="report-stats"/);
+  assert.match(summary, /id="cap-slider"/);
+  assert.match(summary, /id="cap-result"/);
+  assert.match(summary, /id="size-cards"/);
+  // Fills tab holds distribution, best/worst fills and the full table.
+  const fills = html.slice(html.indexOf('id="tab-fills"'), html.indexOf('id="tab-pools"'));
+  assert.match(fills, /id="dist-list"/);
+  assert.match(fills, /id="best-table"/);
+  assert.match(fills, /id="worst-table"/);
+  assert.match(fills, /id="trades-table"/);
+  // Pools tab holds DEX, buys/sells, pools to watch, health, best time.
+  const pools = html.slice(html.indexOf('id="tab-pools"'), html.indexOf('id="tab-compare"'));
+  assert.match(pools, /id="dex-list"/);
+  assert.match(pools, /id="side-table"/);
+  assert.match(pools, /id="pool-watch-list"/);
+  assert.match(pools, /id="pool-health-list"/);
+  assert.match(pools, /id="best-hour-list"/);
+  // Compare tab holds wallet compare, receipt, share/export.
+  const compare = html.slice(html.indexOf('id="tab-compare"'), html.indexOf('id="how-panel"'));
+  assert.match(compare, /id="compare-file"/);
+  assert.match(compare, /id="receipt-rows"/);
+  assert.match(compare, /id="share-text"/);
+  assert.match(compare, /id="export-json"/);
+  assert.match(compare, /id="export-csv"/);
 });
 
 test("panel notes are one short line each (max 140 chars); detail lives in How-it-works", () => {

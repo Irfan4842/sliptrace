@@ -1,6 +1,6 @@
-// Tap-through check for the clean-website redesign: every <details> group
-// opens, every control inside still works, topbar stays sticky, topbar
-// links land where they should. Exits non-zero on any failure.
+// Tap-through check for the tabbed report: load the demo sample, switch
+// every tab, verify each panel's key controls still work, topbar stays
+// sticky, topbar links land where they should. Exits non-zero on any failure.
 import { chromium } from "playwright-core";
 import { resolve } from "node:path";
 
@@ -17,7 +17,12 @@ const check = (name, ok, extra = "") => {
   if (!ok) failures.push(name);
 };
 await page.goto(`file://${preview}`, { waitUntil: "load" });
-await page.waitForTimeout(1000);
+await page.waitForTimeout(1500);
+
+// Empty default on load: no report, no grade, empty state shown.
+check("report hidden on load", await page.evaluate(() => document.querySelector("#report-card").hidden));
+check("empty state visible on load", await page.evaluate(() => !document.querySelector("#report-empty").hidden));
+check("no grade on load", (await page.locator("#dial-grade").innerText()).trim() === "—");
 
 // Topbar present + sticky, brand link present.
 check("topbar visible at top", await page.locator(".topbar").isVisible());
@@ -27,64 +32,45 @@ const topPos = await page.evaluate(() => {
 });
 check("topbar is sticky at y=0", topPos === "sticky@0", topPos);
 
-// Only Summary group open on load.
-const openOnLoad = await page.evaluate(() =>
-  [...document.querySelectorAll("details.group")].filter((d) => d.open).map((d) => d.querySelector("summary").textContent.trim().slice(0, 20)),
-);
-check("only Summary open on load", openOnLoad.length === 1 && openOnLoad[0].startsWith("Summary"), JSON.stringify(openOnLoad));
+// Load the demo sample via the hero button.
+await page.locator("#cta-sample").click();
+await page.waitForTimeout(800);
+check("hero demo button loads the report", await page.evaluate(() => !document.querySelector("#report-card").hidden));
+check("grade still C", (await page.locator("#dial-grade").innerText()).trim() === "C");
 
-// Tap each closed group open and verify its key control is visible/working.
-const groups = [
-  { summary: /What if you capped slippage/, ids: ["#cap-slider", "#cap-result", "#size-cards"] },
-  { summary: /Fills/, ids: ["#dist-list", "#best-table", "#trades-table"] },
-  { summary: /Pools/, ids: ["#dex-list", "#pool-watch-list", "#pool-health-list", "#best-hour-list"] },
-  { summary: /Compare/, ids: ["#compare-file", "#receipt-rows", "#export-json"] },
-];
-for (const g of groups) {
-  const sum = page.locator("details.group > summary", { hasText: g.summary }).first();
-  await sum.click();
-  await page.waitForTimeout(150);
-  const open = await page.evaluate((src) => {
-    const re = new RegExp(src);
-    const d = [...document.querySelectorAll("details.group")].find((x) => re.test(x.querySelector("summary").textContent));
-    return d ? d.open : false;
-  }, g.summary.source);
-  check(`group "${g.summary.source}" opens on tap`, open);
-  for (const id of g.ids) {
-    check(`  ${id} present`, (await page.locator(id).count()) === 1);
-  }
-}
-// How-it-works group opens via topbar link.
-await page.locator('.topnav a[href="#how-panel"]').click();
-await page.waitForTimeout(400);
-const howOpen = await page.evaluate(() => document.querySelector("#how-panel details").open);
-check("How-it-works details opens from topbar link", howOpen);
+// Tab bar: 5 tabs, Summary active by default.
+const tabs = await page.evaluate(() => [...document.querySelectorAll("#report-tabs [role='tab']")].map((el) => el.textContent.trim()));
+check("5 tabs present", tabs.join("|") === "Summary|Fills|Pools|Compare & share|How it works", JSON.stringify(tabs));
+check("Summary active by default", await page.evaluate(() => document.querySelector("#tab-btn-summary").getAttribute("aria-selected") === "true"));
+check("Summary panel visible by default", await page.evaluate(() => !document.querySelector("#tab-summary").hidden));
 
-// Cap simulator still works (in the closed "What if" group — open it
-// first; the tap loop above already did, but reopen if it was closed).
-const capGroupOpen = await page.evaluate(() => {
-  const d = [...document.querySelectorAll("details.group")].find((x) =>
-    /What if you capped slippage/.test(x.querySelector("summary").textContent),
-  );
-  return d ? d.open : false;
-});
-if (!capGroupOpen) {
-  await page.locator("details.group > summary", { hasText: /What if you capped slippage/ }).first().click();
-  await page.waitForTimeout(150);
-}
+// Cap simulator still works (Summary tab).
 const capBefore = await page.locator("#cap-result").innerText();
 await page.locator("#cap-slider").fill("50");
 await page.waitForTimeout(200);
 const capAfter = await page.locator("#cap-result").innerText();
 check("cap simulator recomputes on slider move", capBefore !== capAfter, `${capBefore.slice(0, 40)} -> ${capAfter.slice(0, 40)}`);
 
-// Trade filter + sort still work (Fills group).
+// Switch to Fills; trade filter + sort still work.
+await page.locator("#report-tabs [role='tab']", { hasText: "Fills" }).first().click();
+await page.waitForTimeout(200);
+check("Fills panel shows, Summary hides", await page.evaluate(() => !document.querySelector("#tab-fills").hidden && document.querySelector("#tab-summary").hidden));
 await page.locator("#side-filter").selectOption("buy");
 await page.waitForTimeout(150);
 const buyRows = await page.locator("#trades-table tbody tr").count();
 check("side filter narrows trades table", buyRows === 4, `rows=${buyRows}`);
 
-// Copy receipt button does not throw (clipboard may be unavailable headless).
+// Switch to Pools; key lists present.
+await page.locator("#report-tabs [role='tab']", { hasText: "Pools" }).first().click();
+await page.waitForTimeout(200);
+for (const id of ["#dex-list", "#pool-watch-list", "#pool-health-list", "#best-hour-list"]) {
+  check(`  ${id} present in Pools panel`, (await page.locator(id).count()) === 1);
+}
+
+// Switch to Compare & share; copy receipt does not throw.
+await page.locator("#report-tabs [role='tab']", { hasText: "Compare & share" }).first().click();
+await page.waitForTimeout(200);
+check("Compare panel shows", await page.evaluate(() => !document.querySelector("#tab-compare").hidden));
 const copyOk = await page.evaluate(async () => {
   try {
     document.querySelector("#copy-receipt").click();
@@ -96,11 +82,20 @@ const copyOk = await page.evaluate(async () => {
 });
 check("copy receipt updates status without throwing", copyOk);
 
+// How tab opens the methodology section.
+await page.locator("#report-tabs [role='tab']", { hasText: "How it works" }).first().click();
+await page.waitForTimeout(400);
+check("How-it-works tab opens methodology", await page.evaluate(() => document.querySelector("#how-panel details").open));
+
+// Topbar "How it works" link also opens it.
+await page.evaluate(() => document.querySelector("#how-panel details").removeAttribute("open"));
+await page.locator('.topnav a[href="#how-panel"]').click();
+await page.waitForTimeout(400);
+check("How-it-works details opens from topbar link", await page.evaluate(() => document.querySelector("#how-panel details").open));
+
 // Report totals unchanged.
 const meta = await page.locator("#report-meta").innerText();
 check("bundled sample totals unchanged", /10 swaps/.test(meta), meta.slice(0, 120));
-const grade = await page.locator("#dial-grade").innerText();
-check("grade still C", grade.trim() === "C", grade);
 
 await browser.close();
 if (failures.length) {

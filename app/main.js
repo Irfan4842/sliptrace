@@ -48,6 +48,9 @@ const els = {
   serverWalletStatus: $("#server-wallet-status"),
   liveBadge: $("#live-badge"),
   reportCard: $("#report-card"),
+  reportEmpty: $("#report-empty"),
+  reportTabs: $("#report-tabs"),
+  ctaSample: $("#cta-sample"),
   reportMeta: $("#report-meta"),
   verdictText: $("#verdict-text"),
   reportStats: $("#report-stats"),
@@ -94,7 +97,128 @@ const els = {
   exportJson: $("#export-json"),
   exportCsv: $("#export-csv"),
   exportStatus: $("#export-status"),
+  tickerStatus: $("#ticker-status"),
 };
+
+// ---- Report tabs: the tab labels show the features. Summary is active
+// by default. "How it works" shows the methodology section below the
+// report (it is the only panel that also exists with no report loaded).
+const TAB_PANELS = ["summary", "fills", "pools", "compare"];
+function activateTab(name) {
+  document.querySelectorAll("#report-tabs [role='tab']").forEach((button) => {
+    button.setAttribute("aria-selected", button.dataset.tab === name ? "true" : "false");
+  });
+  for (const panel of TAB_PANELS) {
+    const el = document.getElementById(`tab-${panel}`);
+    if (el) el.hidden = panel !== name;
+  }
+  if (name === "how") {
+    document.querySelector("#how-panel details")?.setAttribute("open", "");
+    document.querySelector("#how-panel")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+}
+els.reportTabs.addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-tab]");
+  if (!button) return;
+  activateTab(button.dataset.tab);
+});
+
+// ---- Live market ticker (keyless, live prices only — never invented) ----
+// Primary: CoinGecko simple price for all four coins (price + 24h change).
+// Fallback: GeckoTerminal simple token_price for SOL + BONK (price only,
+// no 24h change there — the change cell then stays "—", never guessed).
+// If both fail (e.g. a file preview blocking live calls), the strip says
+// so plainly and every price cell stays "—".
+const TICKER_COINS = [
+  { id: "solana", priceEl: "#ticker-sol-price", changeEl: "#ticker-sol-change" },
+  { id: "bitcoin", priceEl: "#ticker-btc-price", changeEl: "#ticker-btc-change" },
+  { id: "ethereum", priceEl: "#ticker-eth-price", changeEl: "#ticker-eth-change" },
+  { id: "bonk", priceEl: "#ticker-bonk-price", changeEl: "#ticker-bonk-change" },
+];
+const GT_TOKEN_PRICE_MINTS = {
+  solana: "So11111111111111111111111111111111111111112",
+  bonk: "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+};
+
+function fmtTickerPrice(value) {
+  if (value >= 100) return `$${value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  if (value >= 1) return `$${value.toFixed(2)}`;
+  return `$${value.toPrecision(3)}`;
+}
+
+function renderTickerPrice(coin, price, change24h) {
+  const priceEl = document.querySelector(coin.priceEl);
+  const changeEl = document.querySelector(coin.changeEl);
+  if (priceEl && typeof price === "number" && Number.isFinite(price)) {
+    priceEl.textContent = fmtTickerPrice(price);
+  }
+  if (changeEl) {
+    if (typeof change24h === "number" && Number.isFinite(change24h)) {
+      changeEl.textContent = `${change24h >= 0 ? "+" : ""}${change24h.toFixed(2)}%`;
+      changeEl.classList.toggle("up", change24h >= 0);
+      changeEl.classList.toggle("down", change24h < 0);
+    } else {
+      changeEl.textContent = "—";
+      changeEl.classList.remove("up", "down");
+    }
+  }
+}
+
+function stampTickerLive() {
+  setText(els.tickerStatus, `Live · updated ${new Date().toISOString().slice(11, 19)} UTC`);
+}
+
+async function fetchTicker() {
+  try {
+    const response = await fetch(
+      "https://api.coingecko.com/api/v3/simple/price?ids=solana,bitcoin,ethereum,bonk&vs_currencies=usd&include_24hr_change=true",
+      { mode: "cors", credentials: "omit", headers: { Accept: "application/json" } },
+    );
+    if (!response.ok) throw new Error(`CoinGecko HTTP ${response.status}`);
+    const data = await response.json();
+    let priced = 0;
+    for (const coin of TICKER_COINS) {
+      const row = data?.[coin.id];
+      if (row && typeof row.usd === "number") {
+        renderTickerPrice(coin, row.usd, row.usd_24h_change);
+        priced += 1;
+      }
+    }
+    if (priced === 0) throw new Error("CoinGecko returned no prices");
+    stampTickerLive();
+    return;
+  } catch {
+    // Fall through to the GeckoTerminal fallback below.
+  }
+  try {
+    const mints = Object.values(GT_TOKEN_PRICE_MINTS).join(",");
+    const response = await fetch(
+      `https://api.geckoterminal.com/api/v2/simple/networks/solana/token_price/${mints}`,
+      { mode: "cors", credentials: "omit", headers: { Accept: "application/json" } },
+    );
+    if (!response.ok) throw new Error(`GeckoTerminal HTTP ${response.status}`);
+    const data = await response.json();
+    const prices = data?.data?.attributes?.token_prices || {};
+    let priced = 0;
+    for (const coin of TICKER_COINS) {
+      const mint = GT_TOKEN_PRICE_MINTS[coin.id];
+      if (!mint) continue;
+      const raw = prices[mint];
+      const price = raw === undefined ? NaN : Number(raw);
+      if (Number.isFinite(price)) {
+        renderTickerPrice(coin, price, null);
+        priced += 1;
+      }
+    }
+    if (priced === 0) throw new Error("GeckoTerminal returned no prices");
+    stampTickerLive();
+  } catch {
+    setText(
+      els.tickerStatus,
+      "Market prices need the live demo link — open the public link",
+    );
+  }
+}
 
 let currentReport = null;
 let currentSample = null;
@@ -670,8 +794,8 @@ function download(filename, text, mime) {
 }
 
 // Scroll fix: the page must open at the top. renderReport only scrolls
-// when the user explicitly asked for a report (button click); the
-// auto-loaded bundled sample renders in place and never moves the page.
+// when the user explicitly asked for a report (button click); the page
+// never auto-loads a report, so nothing scrolls on load.
 function renderReport(sample, options = {}) {
   const shouldScroll = options.scroll !== false;
   const report = buildReport({
@@ -685,6 +809,8 @@ function renderReport(sample, options = {}) {
   // unless the user types or connects their own wallet. The bundled demo
   // sample still renders, but its address is only ever shown truncated.
   els.reportCard.hidden = false;
+  els.reportEmpty.hidden = true;
+  activateTab("summary");
   const label = sample.reportLabel || `wallet ${short(sample.wallet)}`;
   if (sample.source === "live-geckoterminal" || sample.source === "live-server") {
     els.demoNote.hidden = true;
@@ -1172,24 +1298,22 @@ document.querySelector('.topnav a[href="#how-panel"]')?.addEventListener("click"
   document.querySelector("#how-panel details")?.setAttribute("open", "");
 });
 
-// Auto-load the bundled sample in the single-file preview so the report is
-// visible immediately; the multi-file app waits for the button instead.
+// Empty default: the bundled sample NEVER auto-loads. The page opens
+// with no report — the user taps "Load demo sample" (hero or wallet
+// panel) or runs a live check to see one.
 function hideLoader() {
   const loader = document.getElementById("loader");
   if (loader) loader.remove();
 }
-if (bundledSample()) {
-  try {
-    renderReport(bundledSample(), { scroll: false });
-    if (typeof window !== "undefined" && window.scrollTo) window.scrollTo(0, 0);
-  } catch (error) {
-    setText(els.walletStatus, `Bundled sample could not be rendered: ${error.message}`);
-  } finally {
-    hideLoader();
-  }
-} else {
-  // No bundled sample (multi-file app): do not leave the loader up.
-  hideLoader();
-}
+hideLoader();
 // Safety net: never leave a blank/black loader on screen.
 setTimeout(hideLoader, 8000);
+
+// Hero "Load demo sample" button loads the bundled sample on tap only.
+els.ctaSample.addEventListener("click", () => {
+  els.loadSample.click();
+});
+
+// Live market ticker: fetch now, then refresh every 60 seconds.
+fetchTicker();
+setInterval(fetchTicker, 60000);

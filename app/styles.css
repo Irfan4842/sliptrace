@@ -37,7 +37,7 @@ body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
 .dial { background: var(--navy-2); border: 1px solid var(--navy-3); border-radius: 18px; padding: 14px 18px 10px; text-align: center; }
 .dial svg { width: 100%; max-width: 260px; }
 .dial-track { stroke: #233550; stroke-width: 12; stroke-linecap: round; }
-.dial-arc { stroke: var(--lime); stroke-width: 12; stroke-linecap: round; }
+.dial-arc { stroke: var(--lime); stroke-width: 12; stroke-linecap: round; stroke-dasharray: 0 251.3; }
 .dial-needle line { stroke: #fff; stroke-width: 3; stroke-linecap: round; }
 .dial-hub { fill: var(--lime); }
 .dial-title { font-family: var(--mono); font-size: 0.78rem; font-weight: 800; letter-spacing: 0.16em; text-transform: uppercase; color: var(--lime); margin: 2px 0 6px; }
@@ -190,3 +190,35 @@ td.pos { color: var(--red); }
 .group > summary { cursor: pointer; font-weight: 700; font-size: 1.05rem; padding: 14px 0 10px; list-style-position: inside; }
 .group > summary:hover { color: var(--lime-dark); }
 .group[open ] > summary { border-bottom: 1px solid var(--line); margin-bottom: 10px; }
+
+/* Live market ticker: thin strip under the sticky topbar. */
+.ticker { background: var(--navy-2); border-bottom: 1px solid var(--navy-3); color: #c7d2e0; }
+.ticker-inner { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; min-height: 36px; padding-top: 4px; padding-bottom: 4px; font-family: var(--mono); font-size: 0.85rem; }
+.ticker-item b { color: #fff; }
+.ticker-price { color: var(--lime); font-weight: 700; }
+.ticker-change.up { color: #7ee2a8; }
+.ticker-change.down { color: #ffb3b3; }
+.ticker-status { margin-left: auto; color: #9fb0c8; font-size: 0.78rem; }
+
+/* 3-step explainer in the hero: one short plain line per step. */
+.steps { list-style: none; padding: 0; margin: 16px 0 0; display: flex; flex-direction: column; gap: 6px; color: #c7d2e0; }
+.steps li { font-size: 1rem; }
+.steps strong { color: var(--lime); }
+
+/* Empty report state: the only thing in the report area on load. */
+.empty-state { text-align: center; }
+.empty-state p { font-size: 1.1rem; font-weight: 600; margin: 6px 0; }
+
+/* Report tab bar: the tab labels themselves show the features. */
+.tabbar { display: flex; gap: 6px; overflow-x: auto; border-bottom: 2px solid var(--line); margin: 14px 0 6px; padding-bottom: 0; }
+.tabbar button { flex: 0 0 auto; font-weight: 700; font-size: 0.95rem; border: 1.5px solid transparent; border-bottom: none; border-radius: 10px 10px 0 0; background: var(--paper); color: var(--navy); padding: 10px 14px; min-height: 44px; cursor: pointer; white-space: nowrap; }
+.tabbar button:hover { color: var(--lime-dark); }
+.tabbar button[aria-selected="true"] { background: var(--lime); border-color: var(--lime); color: var(--navy); }
+.tab-panel { padding-top: 6px; }
+
+@media (max-width: 720px) {
+  .ticker-inner { gap: 2px 12px; font-size: 0.8rem; }
+  .ticker-status { margin-left: 0; flex-basis: 100%; }
+  .steps li { font-size: 0.95rem; }
+  .tabbar button { padding: 10px 10px; font-size: 0.88rem; }
+}

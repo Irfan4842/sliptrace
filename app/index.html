@@ -34,14 +34,28 @@
     </nav>
   </div>
 </header>
+<div class="ticker" id="ticker" role="status" aria-label="Live market prices">
+  <div class="wrap ticker-inner">
+    <span class="ticker-item" data-coin="solana"><b>SOL</b> <span class="ticker-price" id="ticker-sol-price">—</span> <span class="ticker-change" id="ticker-sol-change"></span></span>
+    <span class="ticker-item" data-coin="bitcoin"><b>BTC</b> <span class="ticker-price" id="ticker-btc-price">—</span> <span class="ticker-change" id="ticker-btc-change"></span></span>
+    <span class="ticker-item" data-coin="ethereum"><b>ETH</b> <span class="ticker-price" id="ticker-eth-price">—</span> <span class="ticker-change" id="ticker-eth-change"></span></span>
+    <span class="ticker-item" data-coin="bonk"><b>BONK</b> <span class="ticker-price" id="ticker-bonk-price">—</span> <span class="ticker-change" id="ticker-bonk-change"></span></span>
+    <span class="ticker-status" id="ticker-status">Loading market prices…</span>
+  </div>
+</div>
 <header class="hero">
   <div class="wrap hero-grid">
     <div class="hero-copy">
       <h1>Every swap has a <span class="lime">price</span>. Find yours.</h1>
       <p class="sub">Fill price vs market price, from live CoinGecko data. The difference is your hidden cost.</p>
+      <ol class="steps" aria-label="How it works in three steps">
+        <li><strong>Step 1</strong> Paste a wallet address or pool below.</li>
+        <li><strong>Step 2</strong> Tap Check.</li>
+        <li><strong>Step 3</strong> See your grade and your hidden cost in dollars.</li>
+      </ol>
       <div class="hero-cta">
         <a class="button primary" href="#live-panel" id="cta-live">Check a pool live</a>
-        <a class="button hero-secondary" href="#wallet-panel" id="cta-sample">Load demo sample</a>
+        <button class="button hero-secondary" type="button" id="cta-sample">Load demo sample</button>
       </div>
       <p class="hero-facts"><span>READ-ONLY</span><span>NO SIGNING</span><span>NO MONEY MOVES</span></p>
     </div>
@@ -78,7 +92,7 @@
     <div class="row">
       <input id="wallet-input" type="text" inputmode="text" autocomplete="off"
         placeholder="Paste a Solana wallet address" spellcheck="false">
-      <button id="load-sample" class="button primary" type="button">Load bundled sample</button>
+      <button id="load-sample" class="button primary" type="button">Load demo sample</button>
     </div>
     <div class="row">
       <button id="connect-wallet" class="button" type="button">Connect wallet (address only)</button>
@@ -98,7 +112,7 @@
       <p class="note" id="wallet-app-status"></p>
       <p class="note"><strong>SlipTrace never asks for a seed phrase or private key.</strong></p>
     </div>
-    <p class="note" id="wallet-status">Demo sample: real CoinGecko data, 10 swaps (5 Dec 2026). Connecting reads only your public address.</p>
+    <p class="note" id="wallet-status">Paste your wallet above, or load the demo sample. Connecting reads only your public address.</p>
     <p class="note" id="demo-note" hidden></p>
     <p class="note">Another wallet? Use Live check below, or load a captured sample JSON.</p>
   </section>
@@ -142,20 +156,27 @@
     </div>
   </section>
 
+  <div class="panel empty-state" id="report-empty" aria-label="No report yet">
+    <p>No report yet — paste an address above, or load the demo sample.</p>
+  </div>
+
   <section class="panel" id="report-card" aria-label="Execution report" hidden>
     <p class="eyebrow">02 — THE VERDICT</p>
     <p class="live-badge" id="live-badge" hidden></p>
     <p class="meta" id="report-meta"></p>
 
-    <details class="group" open>
-      <summary>Summary — verdict and totals</summary>
+    <div class="tabbar" role="tablist" aria-label="Report sections" id="report-tabs">
+      <button type="button" role="tab" id="tab-btn-summary" aria-controls="tab-summary" aria-selected="true" data-tab="summary">Summary</button>
+      <button type="button" role="tab" id="tab-btn-fills" aria-controls="tab-fills" aria-selected="false" data-tab="fills">Fills</button>
+      <button type="button" role="tab" id="tab-btn-pools" aria-controls="tab-pools" aria-selected="false" data-tab="pools">Pools</button>
+      <button type="button" role="tab" id="tab-btn-compare" aria-controls="tab-compare" aria-selected="false" data-tab="compare">Compare &amp; share</button>
+      <button type="button" role="tab" id="tab-btn-how" aria-controls="how-panel" aria-selected="false" data-tab="how">How it works</button>
+    </div>
+
+    <div class="tab-panel" id="tab-summary" role="tabpanel" aria-labelledby="tab-btn-summary">
       <p class="verdict" id="verdict-text"></p>
       <div class="stats" id="report-stats"></div>
-    </details>
-
-    <details class="group">
-      <summary>What if you capped slippage? — cap simulator &amp; size vs slippage</summary>
-  <p class="eyebrow">03 — WHAT IF YOU CAPPED SLIPPAGE?</p>
+      <p class="eyebrow">03 — WHAT IF YOU CAPPED SLIPPAGE?</p>
       <h3>The cap simulator</h3>
       <p class="note">Same swaps, re-priced with no fill allowed past your cap. A what-if — it never changes your real trades.</p>
       <div class="sim">
@@ -177,10 +198,9 @@
       <h3>Did size cause the damage?</h3>
       <p class="verdict" id="size-verdict"></p>
       <div class="size-cards" id="size-cards"></div>
-    </details>
+    </div>
 
-    <details class="group">
-      <summary>Fills — distribution, best and worst fills, every priced swap</summary>
+    <div class="tab-panel" id="tab-fills" role="tabpanel" aria-labelledby="tab-btn-fills" hidden>
   <p class="eyebrow">05 — THE SHAPE OF SLIPPAGE</p>
       <h3>Slippage distribution</h3>
           <div class="bars" id="dist-list"></div>
@@ -228,11 +248,9 @@
         </table>
       </div>
       <p class="note" id="unpriced-note"></p>
+    </div>
 
-        </details>
-
-    <details class="group">
-      <summary>Pools — where the cost lives, and how healthy each pool is</summary>
+    <div class="tab-panel" id="tab-pools" role="tabpanel" aria-labelledby="tab-btn-pools" hidden>
   <p class="eyebrow">04 — WHERE THE COST LIVES</p>
       <h3>Hidden cost by DEX</h3>
       <p class="note">Same swaps grouped by DEX. Negative cost means fills there beat the market.</p>
@@ -263,11 +281,9 @@
       <p class="note">Grouped by UTC hour. This only describes this report — it never predicts a price.</p>
       <div class="bars" id="best-hour-list"></div>
       <p class="note" id="best-hour-note"></p>
+    </div>
 
-        </details>
-
-    <details class="group">
-      <summary>Compare &amp; share — another wallet, receipt, export</summary>
+    <div class="tab-panel" id="tab-compare" role="tabpanel" aria-labelledby="tab-btn-compare" hidden>
   <p class="eyebrow">12 — COMPARE WALLETS</p>
       <h3>Which wallet executed better?</h3>
       <p class="note">This report is Wallet A. Load a second captured sample JSON to compare it side by side.</p>
@@ -315,7 +331,7 @@
         <button id="export-csv" class="button" type="button">Export swaps (CSV)</button>
       </div>
       <p class="note" id="export-status"></p>
-    </details>
+    </div>
 
   </section>  <section class="panel" id="how-panel" aria-label="Methodology">
     <details class="group">

@@ -45,7 +45,7 @@ body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
 .dial { background: var(--navy-2); border: 1px solid var(--navy-3); border-radius: 18px; padding: 14px 18px 10px; text-align: center; }
 .dial svg { width: 100%; max-width: 260px; }
 .dial-track { stroke: #233550; stroke-width: 12; stroke-linecap: round; }
-.dial-arc { stroke: var(--lime); stroke-width: 12; stroke-linecap: round; }
+.dial-arc { stroke: var(--lime); stroke-width: 12; stroke-linecap: round; stroke-dasharray: 0 251.3; }
 .dial-needle line { stroke: #fff; stroke-width: 3; stroke-linecap: round; }
 .dial-hub { fill: var(--lime); }
 .dial-title { font-family: var(--mono); font-size: 0.78rem; font-weight: 800; letter-spacing: 0.16em; text-transform: uppercase; color: var(--lime); margin: 2px 0 6px; }
@@ -199,6 +199,38 @@ td.pos { color: var(--red); }
 .group > summary:hover { color: var(--lime-dark); }
 .group[open ] > summary { border-bottom: 1px solid var(--line); margin-bottom: 10px; }
 
+/* Live market ticker: thin strip under the sticky topbar. */
+.ticker { background: var(--navy-2); border-bottom: 1px solid var(--navy-3); color: #c7d2e0; }
+.ticker-inner { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; min-height: 36px; padding-top: 4px; padding-bottom: 4px; font-family: var(--mono); font-size: 0.85rem; }
+.ticker-item b { color: #fff; }
+.ticker-price { color: var(--lime); font-weight: 700; }
+.ticker-change.up { color: #7ee2a8; }
+.ticker-change.down { color: #ffb3b3; }
+.ticker-status { margin-left: auto; color: #9fb0c8; font-size: 0.78rem; }
+
+/* 3-step explainer in the hero: one short plain line per step. */
+.steps { list-style: none; padding: 0; margin: 16px 0 0; display: flex; flex-direction: column; gap: 6px; color: #c7d2e0; }
+.steps li { font-size: 1rem; }
+.steps strong { color: var(--lime); }
+
+/* Empty report state: the only thing in the report area on load. */
+.empty-state { text-align: center; }
+.empty-state p { font-size: 1.1rem; font-weight: 600; margin: 6px 0; }
+
+/* Report tab bar: the tab labels themselves show the features. */
+.tabbar { display: flex; gap: 6px; overflow-x: auto; border-bottom: 2px solid var(--line); margin: 14px 0 6px; padding-bottom: 0; }
+.tabbar button { flex: 0 0 auto; font-weight: 700; font-size: 0.95rem; border: 1.5px solid transparent; border-bottom: none; border-radius: 10px 10px 0 0; background: var(--paper); color: var(--navy); padding: 10px 14px; min-height: 44px; cursor: pointer; white-space: nowrap; }
+.tabbar button:hover { color: var(--lime-dark); }
+.tabbar button[aria-selected="true"] { background: var(--lime); border-color: var(--lime); color: var(--navy); }
+.tab-panel { padding-top: 6px; }
+
+@media (max-width: 720px) {
+  .ticker-inner { gap: 2px 12px; font-size: 0.8rem; }
+  .ticker-status { margin-left: 0; flex-basis: 100%; }
+  .steps li { font-size: 0.95rem; }
+  .tabbar button { padding: 10px 10px; font-size: 0.88rem; }
+}
+
 </style>
 <style>
   html, body { background: #0e1526; }
@@ -228,14 +260,28 @@ td.pos { color: var(--red); }
     </nav>
   </div>
 </header>
+<div class="ticker" id="ticker" role="status" aria-label="Live market prices">
+  <div class="wrap ticker-inner">
+    <span class="ticker-item" data-coin="solana"><b>SOL</b> <span class="ticker-price" id="ticker-sol-price">—</span> <span class="ticker-change" id="ticker-sol-change"></span></span>
+    <span class="ticker-item" data-coin="bitcoin"><b>BTC</b> <span class="ticker-price" id="ticker-btc-price">—</span> <span class="ticker-change" id="ticker-btc-change"></span></span>
+    <span class="ticker-item" data-coin="ethereum"><b>ETH</b> <span class="ticker-price" id="ticker-eth-price">—</span> <span class="ticker-change" id="ticker-eth-change"></span></span>
+    <span class="ticker-item" data-coin="bonk"><b>BONK</b> <span class="ticker-price" id="ticker-bonk-price">—</span> <span class="ticker-change" id="ticker-bonk-change"></span></span>
+    <span class="ticker-status" id="ticker-status">Loading market prices…</span>
+  </div>
+</div>
 <header class="hero">
   <div class="wrap hero-grid">
     <div class="hero-copy">
       <h1>Every swap has a <span class="lime">price</span>. Find yours.</h1>
       <p class="sub">Fill price vs market price, from live CoinGecko data. The difference is your hidden cost.</p>
+      <ol class="steps" aria-label="How it works in three steps">
+        <li><strong>Step 1</strong> Paste a wallet address or pool below.</li>
+        <li><strong>Step 2</strong> Tap Check.</li>
+        <li><strong>Step 3</strong> See your grade and your hidden cost in dollars.</li>
+      </ol>
       <div class="hero-cta">
         <a class="button primary" href="#live-panel" id="cta-live">Check a pool live</a>
-        <a class="button hero-secondary" href="#wallet-panel" id="cta-sample">Load demo sample</a>
+        <button class="button hero-secondary" type="button" id="cta-sample">Load demo sample</button>
       </div>
       <p class="hero-facts"><span>READ-ONLY</span><span>NO SIGNING</span><span>NO MONEY MOVES</span></p>
     </div>
@@ -272,7 +318,7 @@ td.pos { color: var(--red); }
     <div class="row">
       <input id="wallet-input" type="text" inputmode="text" autocomplete="off"
         placeholder="Paste a Solana wallet address" spellcheck="false">
-      <button id="load-sample" class="button primary" type="button">Load bundled sample</button>
+      <button id="load-sample" class="button primary" type="button">Load demo sample</button>
     </div>
     <div class="row">
       <button id="connect-wallet" class="button" type="button">Connect wallet (address only)</button>
@@ -292,7 +338,7 @@ td.pos { color: var(--red); }
       <p class="note" id="wallet-app-status"></p>
       <p class="note"><strong>SlipTrace never asks for a seed phrase or private key.</strong></p>
     </div>
-    <p class="note" id="wallet-status">Demo sample: real CoinGecko data, 10 swaps (5 Dec 2026). Connecting reads only your public address.</p>
+    <p class="note" id="wallet-status">Paste your wallet above, or load the demo sample. Connecting reads only your public address.</p>
     <p class="note" id="demo-note" hidden></p>
     <p class="note">Another wallet? Use Live check below, or load a captured sample JSON.</p>
   </section>
@@ -336,20 +382,27 @@ td.pos { color: var(--red); }
     </div>
   </section>
 
+  <div class="panel empty-state" id="report-empty" aria-label="No report yet">
+    <p>No report yet — paste an address above, or load the demo sample.</p>
+  </div>
+
   <section class="panel" id="report-card" aria-label="Execution report" hidden>
     <p class="eyebrow">02 — THE VERDICT</p>
     <p class="live-badge" id="live-badge" hidden></p>
     <p class="meta" id="report-meta"></p>
 
-    <details class="group" open>
-      <summary>Summary — verdict and totals</summary>
+    <div class="tabbar" role="tablist" aria-label="Report sections" id="report-tabs">
+      <button type="button" role="tab" id="tab-btn-summary" aria-controls="tab-summary" aria-selected="true" data-tab="summary">Summary</button>
+      <button type="button" role="tab" id="tab-btn-fills" aria-controls="tab-fills" aria-selected="false" data-tab="fills">Fills</button>
+      <button type="button" role="tab" id="tab-btn-pools" aria-controls="tab-pools" aria-selected="false" data-tab="pools">Pools</button>
+      <button type="button" role="tab" id="tab-btn-compare" aria-controls="tab-compare" aria-selected="false" data-tab="compare">Compare &amp; share</button>
+      <button type="button" role="tab" id="tab-btn-how" aria-controls="how-panel" aria-selected="false" data-tab="how">How it works</button>
+    </div>
+
+    <div class="tab-panel" id="tab-summary" role="tabpanel" aria-labelledby="tab-btn-summary">
       <p class="verdict" id="verdict-text"></p>
       <div class="stats" id="report-stats"></div>
-    </details>
-
-    <details class="group">
-      <summary>What if you capped slippage? — cap simulator &amp; size vs slippage</summary>
-  <p class="eyebrow">03 — WHAT IF YOU CAPPED SLIPPAGE?</p>
+      <p class="eyebrow">03 — WHAT IF YOU CAPPED SLIPPAGE?</p>
       <h3>The cap simulator</h3>
       <p class="note">Same swaps, re-priced with no fill allowed past your cap. A what-if — it never changes your real trades.</p>
       <div class="sim">
@@ -371,10 +424,9 @@ td.pos { color: var(--red); }
       <h3>Did size cause the damage?</h3>
       <p class="verdict" id="size-verdict"></p>
       <div class="size-cards" id="size-cards"></div>
-    </details>
+    </div>
 
-    <details class="group">
-      <summary>Fills — distribution, best and worst fills, every priced swap</summary>
+    <div class="tab-panel" id="tab-fills" role="tabpanel" aria-labelledby="tab-btn-fills" hidden>
   <p class="eyebrow">05 — THE SHAPE OF SLIPPAGE</p>
       <h3>Slippage distribution</h3>
           <div class="bars" id="dist-list"></div>
@@ -422,11 +474,9 @@ td.pos { color: var(--red); }
         </table>
       </div>
       <p class="note" id="unpriced-note"></p>
+    </div>
 
-        </details>
-
-    <details class="group">
-      <summary>Pools — where the cost lives, and how healthy each pool is</summary>
+    <div class="tab-panel" id="tab-pools" role="tabpanel" aria-labelledby="tab-btn-pools" hidden>
   <p class="eyebrow">04 — WHERE THE COST LIVES</p>
       <h3>Hidden cost by DEX</h3>
       <p class="note">Same swaps grouped by DEX. Negative cost means fills there beat the market.</p>
@@ -457,11 +507,9 @@ td.pos { color: var(--red); }
       <p class="note">Grouped by UTC hour. This only describes this report — it never predicts a price.</p>
       <div class="bars" id="best-hour-list"></div>
       <p class="note" id="best-hour-note"></p>
+    </div>
 
-        </details>
-
-    <details class="group">
-      <summary>Compare &amp; share — another wallet, receipt, export</summary>
+    <div class="tab-panel" id="tab-compare" role="tabpanel" aria-labelledby="tab-btn-compare" hidden>
   <p class="eyebrow">12 — COMPARE WALLETS</p>
       <h3>Which wallet executed better?</h3>
       <p class="note">This report is Wallet A. Load a second captured sample JSON to compare it side by side.</p>
@@ -509,7 +557,7 @@ td.pos { color: var(--red); }
         <button id="export-csv" class="button" type="button">Export swaps (CSV)</button>
       </div>
       <p class="note" id="export-status"></p>
-    </details>
+    </div>
 
   </section>  <section class="panel" id="how-panel" aria-label="Methodology">
     <details class="group">
@@ -8987,6 +9035,9 @@ const els = {
   serverWalletStatus: $("#server-wallet-status"),
   liveBadge: $("#live-badge"),
   reportCard: $("#report-card"),
+  reportEmpty: $("#report-empty"),
+  reportTabs: $("#report-tabs"),
+  ctaSample: $("#cta-sample"),
   reportMeta: $("#report-meta"),
   verdictText: $("#verdict-text"),
   reportStats: $("#report-stats"),
@@ -9033,7 +9084,128 @@ const els = {
   exportJson: $("#export-json"),
   exportCsv: $("#export-csv"),
   exportStatus: $("#export-status"),
+  tickerStatus: $("#ticker-status"),
 };
+
+// ---- Report tabs: the tab labels show the features. Summary is active
+// by default. "How it works" shows the methodology section below the
+// report (it is the only panel that also exists with no report loaded).
+const TAB_PANELS = ["summary", "fills", "pools", "compare"];
+function activateTab(name) {
+  document.querySelectorAll("#report-tabs [role='tab']").forEach((button) => {
+    button.setAttribute("aria-selected", button.dataset.tab === name ? "true" : "false");
+  });
+  for (const panel of TAB_PANELS) {
+    const el = document.getElementById(`tab-${panel}`);
+    if (el) el.hidden = panel !== name;
+  }
+  if (name === "how") {
+    document.querySelector("#how-panel details")?.setAttribute("open", "");
+    document.querySelector("#how-panel")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+}
+els.reportTabs.addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-tab]");
+  if (!button) return;
+  activateTab(button.dataset.tab);
+});
+
+// ---- Live market ticker (keyless, live prices only — never invented) ----
+// Primary: CoinGecko simple price for all four coins (price + 24h change).
+// Fallback: GeckoTerminal simple token_price for SOL + BONK (price only,
+// no 24h change there — the change cell then stays "—", never guessed).
+// If both fail (e.g. a file preview blocking live calls), the strip says
+// so plainly and every price cell stays "—".
+const TICKER_COINS = [
+  { id: "solana", priceEl: "#ticker-sol-price", changeEl: "#ticker-sol-change" },
+  { id: "bitcoin", priceEl: "#ticker-btc-price", changeEl: "#ticker-btc-change" },
+  { id: "ethereum", priceEl: "#ticker-eth-price", changeEl: "#ticker-eth-change" },
+  { id: "bonk", priceEl: "#ticker-bonk-price", changeEl: "#ticker-bonk-change" },
+];
+const GT_TOKEN_PRICE_MINTS = {
+  solana: "So11111111111111111111111111111111111111112",
+  bonk: "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+};
+
+function fmtTickerPrice(value) {
+  if (value >= 100) return `$${value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  if (value >= 1) return `$${value.toFixed(2)}`;
+  return `$${value.toPrecision(3)}`;
+}
+
+function renderTickerPrice(coin, price, change24h) {
+  const priceEl = document.querySelector(coin.priceEl);
+  const changeEl = document.querySelector(coin.changeEl);
+  if (priceEl && typeof price === "number" && Number.isFinite(price)) {
+    priceEl.textContent = fmtTickerPrice(price);
+  }
+  if (changeEl) {
+    if (typeof change24h === "number" && Number.isFinite(change24h)) {
+      changeEl.textContent = `${change24h >= 0 ? "+" : ""}${change24h.toFixed(2)}%`;
+      changeEl.classList.toggle("up", change24h >= 0);
+      changeEl.classList.toggle("down", change24h < 0);
+    } else {
+      changeEl.textContent = "—";
+      changeEl.classList.remove("up", "down");
+    }
+  }
+}
+
+function stampTickerLive() {
+  setText(els.tickerStatus, `Live · updated ${new Date().toISOString().slice(11, 19)} UTC`);
+}
+
+async function fetchTicker() {
+  try {
+    const response = await fetch(
+      "https://api.coingecko.com/api/v3/simple/price?ids=solana,bitcoin,ethereum,bonk&vs_currencies=usd&include_24hr_change=true",
+      { mode: "cors", credentials: "omit", headers: { Accept: "application/json" } },
+    );
+    if (!response.ok) throw new Error(`CoinGecko HTTP ${response.status}`);
+    const data = await response.json();
+    let priced = 0;
+    for (const coin of TICKER_COINS) {
+      const row = data?.[coin.id];
+      if (row && typeof row.usd === "number") {
+        renderTickerPrice(coin, row.usd, row.usd_24h_change);
+        priced += 1;
+      }
+    }
+    if (priced === 0) throw new Error("CoinGecko returned no prices");
+    stampTickerLive();
+    return;
+  } catch {
+    // Fall through to the GeckoTerminal fallback below.
+  }
+  try {
+    const mints = Object.values(GT_TOKEN_PRICE_MINTS).join(",");
+    const response = await fetch(
+      `https://api.geckoterminal.com/api/v2/simple/networks/solana/token_price/${mints}`,
+      { mode: "cors", credentials: "omit", headers: { Accept: "application/json" } },
+    );
+    if (!response.ok) throw new Error(`GeckoTerminal HTTP ${response.status}`);
+    const data = await response.json();
+    const prices = data?.data?.attributes?.token_prices || {};
+    let priced = 0;
+    for (const coin of TICKER_COINS) {
+      const mint = GT_TOKEN_PRICE_MINTS[coin.id];
+      if (!mint) continue;
+      const raw = prices[mint];
+      const price = raw === undefined ? NaN : Number(raw);
+      if (Number.isFinite(price)) {
+        renderTickerPrice(coin, price, null);
+        priced += 1;
+      }
+    }
+    if (priced === 0) throw new Error("GeckoTerminal returned no prices");
+    stampTickerLive();
+  } catch {
+    setText(
+      els.tickerStatus,
+      "Market prices need the live demo link — open the public link",
+    );
+  }
+}
 
 let currentReport = null;
 let currentSample = null;
@@ -9609,8 +9781,8 @@ function download(filename, text, mime) {
 }
 
 // Scroll fix: the page must open at the top. renderReport only scrolls
-// when the user explicitly asked for a report (button click); the
-// auto-loaded bundled sample renders in place and never moves the page.
+// when the user explicitly asked for a report (button click); the page
+// never auto-loads a report, so nothing scrolls on load.
 function renderReport(sample, options = {}) {
   const shouldScroll = options.scroll !== false;
   const report = buildReport({
@@ -9624,6 +9796,8 @@ function renderReport(sample, options = {}) {
   // unless the user types or connects their own wallet. The bundled demo
   // sample still renders, but its address is only ever shown truncated.
   els.reportCard.hidden = false;
+  els.reportEmpty.hidden = true;
+  activateTab("summary");
   const label = sample.reportLabel || `wallet ${short(sample.wallet)}`;
   if (sample.source === "live-geckoterminal" || sample.source === "live-server") {
     els.demoNote.hidden = true;
@@ -10111,27 +10285,25 @@ document.querySelector('.topnav a[href="#how-panel"]')?.addEventListener("click"
   document.querySelector("#how-panel details")?.setAttribute("open", "");
 });
 
-// Auto-load the bundled sample in the single-file preview so the report is
-// visible immediately; the multi-file app waits for the button instead.
+// Empty default: the bundled sample NEVER auto-loads. The page opens
+// with no report — the user taps "Load demo sample" (hero or wallet
+// panel) or runs a live check to see one.
 function hideLoader() {
   const loader = document.getElementById("loader");
   if (loader) loader.remove();
 }
-if (bundledSample()) {
-  try {
-    renderReport(bundledSample(), { scroll: false });
-    if (typeof window !== "undefined" && window.scrollTo) window.scrollTo(0, 0);
-  } catch (error) {
-    setText(els.walletStatus, `Bundled sample could not be rendered: ${error.message}`);
-  } finally {
-    hideLoader();
-  }
-} else {
-  // No bundled sample (multi-file app): do not leave the loader up.
-  hideLoader();
-}
+hideLoader();
 // Safety net: never leave a blank/black loader on screen.
 setTimeout(hideLoader, 8000);
+
+// Hero "Load demo sample" button loads the bundled sample on tap only.
+els.ctaSample.addEventListener("click", () => {
+  els.loadSample.click();
+});
+
+// Live market ticker: fetch now, then refresh every 60 seconds.
+fetchTicker();
+setInterval(fetchTicker, 60000);
 
 </script>
 </body>
