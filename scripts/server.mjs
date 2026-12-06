@@ -9,8 +9,12 @@
 //
 // The CoinGecko key comes ONLY from the COINGECKO_API_KEY environment
 // variable. It is never sent to the browser, never logged, and never
-// committed. Without it, /api/report answers 503; the keyless pool/token
-// live check in the browser still works.
+// committed. When the variable is NOT set (e.g. the temporary demo
+// tunnel in this VM), /api/report instead shells out to
+// scripts/capture-sample.py, which reads CoinGecko through the
+// registered custom.coingecko connection (dynamic-credential surrogate)
+// — the key value is never read, printed, or stored anywhere by this
+// server. The keyless pool/token live check in the browser still works.
 //
 // Usage:
 //   COINGECKO_API_KEY=... node scripts/server.mjs        # port 8080
@@ -25,8 +29,11 @@
 // 429 too and the UI tells the user to wait a minute.
 
 import { createServer } from "node:http";
-import { readFile } from "node:fs/promises";
-import { resolve, normalize, extname } from "node:path";
+import { execFile } from "node:child_process";
+import { readFile, unlink } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { randomUUID } from "node:crypto";
+import { resolve, normalize, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
@@ -124,6 +131,45 @@ async function buildWalletSample(wallet, maxTrades) {
   };
 }
 
+// No env key? Build the sample through the registered CoinGecko
+// connection instead: scripts/capture-sample.py calls pro-api with the
+// dynamic-credential surrogate, so the key value never passes through
+// this process at all. The helper writes one temp JSON file (deleted
+// afterwards) and prints only a bounded summary to stdout. execFile
+// with an argv array — no shell, no string interpolation — so a wallet
+// address can never inject a command.
+function runHelper(wallet, maxTrades) {
+  const out = join(tmpdir(), `sliptrace-sample-${randomUUID()}.json`);
+  const helper = resolve(root, "scripts/capture-sample.py");
+  return new Promise((resolvePromise, reject) => {
+    execFile(
+      "python3",
+      [helper, "--wallet", wallet, "--max-trades", String(maxTrades), "--out", out],
+      { timeout: 120000, maxBuffer: 1024 * 1024 },
+      async (error, stdout, stderr) => {
+        if (error) {
+          const detail = (stderr || error.message || "").split("\n")[0].slice(0, 200);
+          await unlink(out).catch(() => {});
+          const failure = new Error(`Live wallet lookup failed on the server${detail ? `: ${detail}` : ""}`);
+          failure.status = 502;
+          reject(failure);
+          return;
+        }
+        try {
+          const sample = JSON.parse(await readFile(out, "utf8"));
+          await unlink(out).catch(() => {});
+          resolvePromise(sample);
+        } catch (parseError) {
+          await unlink(out).catch(() => {});
+          const failure = new Error("Live wallet lookup failed on the server: unreadable sample");
+          failure.status = 502;
+          reject(failure);
+        }
+      },
+    );
+  });
+}
+
 async function serveStatic(req, res) {
   const url = new URL(req.url, "http://localhost");
   let pathname = decodeURIComponent(url.pathname);
@@ -164,7 +210,11 @@ const server = createServer(async (req, res) => {
         sendJson(res, 400, { error: "wallet must be a Solana base58 address" });
         return;
       }
-      const sample = await buildWalletSample(wallet, maxTrades);
+      // Env key set: direct Pro API calls. Otherwise: the registered
+      // CoinGecko connection via capture-sample.py (no key value anywhere).
+      const sample = process.env.COINGECKO_API_KEY
+        ? await buildWalletSample(wallet, maxTrades)
+        : await runHelper(wallet, maxTrades);
       sendJson(res, 200, sample);
       return;
     }
@@ -179,6 +229,6 @@ server.listen(PORT, () => {
   console.log(
     process.env.COINGECKO_API_KEY
       ? "CoinGecko key: set (never logged)"
-      : "CoinGecko key: NOT SET — /api/report will answer 503 until COINGECKO_API_KEY is set",
+      : "CoinGecko key: NOT SET — /api/report uses capture-sample.py via the registered CoinGecko connection",
   );
 });

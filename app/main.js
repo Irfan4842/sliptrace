@@ -30,6 +30,7 @@ if (typeof window !== "undefined" && window.scrollTo) window.scrollTo(0, 0);
 const $ = (id) => document.querySelector(id);
 const els = {
   walletInput: $("#wallet-input"),
+  checkWallet: $("#check-wallet"),
   loadSample: $("#load-sample"),
   connectWallet: $("#connect-wallet"),
   sampleFile: $("#sample-file"),
@@ -898,6 +899,62 @@ function bundledSample() {
     : null;
 }
 
+// "Check my wallet" — the wallet box's primary button. A user pasting
+// their own wallet must NEVER be scolded for it. When this page is
+// served by the SlipTrace server, run the live wallet check for the
+// pasted address. When no server serves the page (static preview), say
+// so in one short line and keep their address in the box.
+let serverAvailable = false;
+
+async function fetchLiveWalletReport(address, statusEl) {
+  const response = await fetch(
+    `/api/report?wallet=${encodeURIComponent(address)}&max_trades=10`,
+  );
+  if (response.status === 429) {
+    throw new Error("The server is rate limited by CoinGecko right now (429). Wait a minute and try again.");
+  }
+  if (response.status === 503) {
+    throw new Error("The server has no CoinGecko API key configured (503). Set COINGECKO_API_KEY on the server.");
+  }
+  if (!response.ok) {
+    throw new Error(`The server returned HTTP ${response.status}.`);
+  }
+  const sample = await response.json();
+  if (!sample || !Array.isArray(sample.trades) || sample.trades.length === 0) {
+    throw new Error("The server returned no trades for this wallet.");
+  }
+  sample.source = "live-server";
+  sample.reportLabel = `wallet ${short(sample.wallet)}`;
+  renderReport(sample);
+  setText(statusEl, `Live wallet report ready: ${sample.trades.length} trade(s).`);
+}
+
+els.checkWallet.addEventListener("click", async () => {
+  const address = els.walletInput.value.trim();
+  if (!ADDR_RE.test(address)) {
+    setText(els.walletStatus, "Paste a Solana wallet address first.");
+    return;
+  }
+  if (!serverAvailable) {
+    setText(
+      els.walletStatus,
+      "Live wallet check needs the public demo link — open it to check this wallet live.",
+    );
+    return;
+  }
+  els.checkWallet.disabled = true;
+  setText(els.walletStatus, "Fetching live wallet trades via the server…");
+  try {
+    await fetchLiveWalletReport(address, els.walletStatus);
+  } catch (error) {
+    setText(els.walletStatus, `Live wallet check failed: ${error.message}`);
+  } finally {
+    els.checkWallet.disabled = false;
+  }
+});
+
+// "Load demo sample" — always loads the bundled sample, whatever is in
+// the wallet input. Never warns, never refuses.
 els.loadSample.addEventListener("click", () => {
   const sample = bundledSample();
   if (!sample) {
@@ -907,17 +964,9 @@ els.loadSample.addEventListener("click", () => {
     );
     return;
   }
-  const typed = els.walletInput.value.trim();
-  if (typed && typed !== sample.wallet) {
-    setText(
-      els.walletStatus,
-      `That wallet (${short(typed)}) is not the bundled sample. This button only loads the bundled sample for wallet ${short(sample.wallet)}. To see YOUR wallet, use the live wallet check (when served by the server) or load a captured sample JSON for it.`,
-    );
-    return;
-  }
   try {
     renderReport(sample);
-    setText(els.walletStatus, `Loaded the real CoinGecko sample for wallet ${short(sample.wallet)}.`);
+    setText(els.walletStatus, `Demo sample loaded — wallet ${short(sample.wallet)}.`);
   } catch (error) {
     setText(els.walletStatus, `Could not build the report: ${error.message}`);
   }
@@ -946,6 +995,8 @@ function publicPageUrl() {
   return window.location.href.split("#")[0];
 }
 
+// Wallet connect only ever reads the public address: SlipTrace
+// never asks for a seed phrase or private key.
 els.connectWallet.addEventListener("click", async () => {
   const provider =
     window?.phantom?.solana || window?.solflare || window?.solana || null;
@@ -973,7 +1024,7 @@ els.connectWallet.addEventListener("click", async () => {
     }
     setText(
       els.walletStatus,
-      "No Phantom/Solflare wallet was detected in this browser — see the wallet-app options below. Pasting your public address above always works instead. This only ever reads your public address; nothing is signed, and SlipTrace never asks for a seed phrase or private key.",
+      "No Phantom/Solflare wallet was detected in this browser — paste your public address above instead.",
     );
     return;
   }
@@ -984,7 +1035,7 @@ els.connectWallet.addEventListener("click", async () => {
     els.walletInput.value = address;
     setText(
       els.walletStatus,
-      `Connected ${address} (address only, nothing signed). For a live report on this wallet, use the live wallet check when the page is served by the SlipTrace server — or run scripts/capture-sample.py --wallet ${address} and load the JSON here.`,
+      `Connected ${short(address)} (address only, nothing signed). Tap "Check my wallet" for a live report.`,
     );
   } catch (error) {
     setText(els.walletStatus, `Wallet connection failed: ${error.message}`);
@@ -1030,7 +1081,7 @@ async function gtFetch(path) {
     throw new Error("GeckoTerminal refused this request (401): this endpoint needs an API key, so it cannot run keyless in the browser.");
   }
   if (response.status === 404) {
-    throw new Error("Not found (404): check the pool address or token mint — it may not exist on Solana.");
+    throw new Error("No pool found at this address — if this is a wallet address, use the wallet check above, not Live check.");
   }
   if (!response.ok) {
     throw new Error(`GeckoTerminal returned HTTP ${response.status}. Try again in a moment.`);
@@ -1194,7 +1245,10 @@ async function detectServer() {
     const timer = setTimeout(() => controller.abort(), 3000);
     const response = await fetch("/api/health", { signal: controller.signal });
     clearTimeout(timer);
-    if (response.ok) els.serverWalletBox.hidden = false;
+    if (response.ok) {
+      serverAvailable = true;
+      els.serverWalletBox.hidden = false;
+    }
   } catch {
     // Static preview / plain static host: no server, box stays hidden.
   }
@@ -1212,26 +1266,7 @@ els.serverWalletCheck.addEventListener("click", async () => {
   els.serverWalletCheck.disabled = true;
   setText(els.serverWalletStatus, "Fetching live wallet trades via the server…");
   try {
-    const response = await fetch(
-      `/api/report?wallet=${encodeURIComponent(address)}&max_trades=10`,
-    );
-    if (response.status === 429) {
-      throw new Error("The server is rate limited by CoinGecko right now (429). Wait a minute and try again.");
-    }
-    if (response.status === 503) {
-      throw new Error("The server has no CoinGecko API key configured (503). Set COINGECKO_API_KEY on the server.");
-    }
-    if (!response.ok) {
-      throw new Error(`The server returned HTTP ${response.status}.`);
-    }
-    const sample = await response.json();
-    if (!sample || !Array.isArray(sample.trades) || sample.trades.length === 0) {
-      throw new Error("The server returned no trades for this wallet.");
-    }
-    sample.source = "live-server";
-    sample.reportLabel = `wallet ${short(sample.wallet)}`;
-    renderReport(sample);
-    setText(els.serverWalletStatus, `Live wallet report ready: ${sample.trades.length} trade(s).`);
+    await fetchLiveWalletReport(address, els.serverWalletStatus);
   } catch (error) {
     setText(els.serverWalletStatus, `Live wallet check failed: ${error.message}`);
   } finally {
