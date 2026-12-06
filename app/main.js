@@ -1,0 +1,879 @@
+// SlipTrace browser UI. Live pool/token checks call the keyless
+// GeckoTerminal API (api.geckoterminal.com) directly — no key involved.
+// Wallet-level live lookup needs the SlipTrace server (scripts/server.mjs),
+// which holds the CoinGecko key; the browser never sees it. The UI
+// computes reports locally from a captured sample (bundled in the preview,
+// or a JSON file produced by scripts/capture-sample.py). Wallet connect
+// only reads the public address.
+import {
+  buildReport,
+  candlesByPoolFromLists,
+  cappedSavings,
+  extractOhlcvList,
+  formatBps,
+  formatUsd,
+  mapGeckoTerminalTrades,
+  topPoolsFromTokenResponse,
+} from "../packages/core/src/index.js";
+
+// Always open at the top: never restore a previous scroll position.
+if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+if (typeof window !== "undefined" && window.scrollTo) window.scrollTo(0, 0);
+
+const $ = (id) => document.querySelector(id);
+const els = {
+  walletInput: $("#wallet-input"),
+  loadSample: $("#load-sample"),
+  connectWallet: $("#connect-wallet"),
+  sampleFile: $("#sample-file"),
+  walletStatus: $("#wallet-status"),
+  liveMode: $("#live-mode"),
+  liveMax: $("#live-max"),
+  liveAddress: $("#live-address"),
+  liveCheck: $("#live-check"),
+  liveStatus: $("#live-status"),
+  liveEnvStatus: $("#live-env-status"),
+  tryLivePool: $("#try-live-pool"),
+  serverWalletBox: $("#server-wallet-box"),
+  serverWalletInput: $("#server-wallet-input"),
+  serverWalletCheck: $("#server-wallet-check"),
+  serverWalletStatus: $("#server-wallet-status"),
+  liveBadge: $("#live-badge"),
+  reportCard: $("#report-card"),
+  reportMeta: $("#report-meta"),
+  verdictText: $("#verdict-text"),
+  reportStats: $("#report-stats"),
+  dialArc: $("#dial-arc"),
+  dialNeedle: $("#dial-needle"),
+  dialGrade: $("#dial-grade"),
+  dialBps: $("#dial-bps"),
+  capSlider: $("#cap-slider"),
+  capInput: $("#cap-input"),
+  capOutput: $("#cap-output"),
+  capPresets: $("#cap-presets"),
+  capResult: $("#cap-result"),
+  dexList: $("#dex-list"),
+  sideBody: document.querySelector("#side-table tbody"),
+  distList: $("#dist-list"),
+  sideFilter: $("#side-filter"),
+  sortSelect: $("#sort-select"),
+  sizeVerdict: $("#size-verdict"),
+  sizeCards: $("#size-cards"),
+  bestBody: document.querySelector("#best-table tbody"),
+  worstBody: document.querySelector("#worst-table tbody"),
+  tradesBody: document.querySelector("#trades-table tbody"),
+  unpricedNote: $("#unpriced-note"),
+  shareText: $("#share-text"),
+  copyShare: $("#copy-share"),
+  exportJson: $("#export-json"),
+  exportCsv: $("#export-csv"),
+  exportStatus: $("#export-status"),
+};
+
+let currentReport = null;
+let currentSample = null;
+
+function setText(el, text) {
+  el.textContent = text;
+}
+
+function short(address) {
+  return address ? `${address.slice(0, 4)}…${address.slice(-4)}` : "—";
+}
+
+function fmtTime(iso) {
+  return new Date(iso).toISOString().replace("T", " ").slice(0, 19);
+}
+
+function fmtPrice(value) {
+  if (value === null || value === undefined) return "—";
+  return `$${Number(value).toPrecision(6)}`;
+}
+
+function txCell(hash) {
+  if (!hash) return "—";
+  const a = document.createElement("a");
+  a.href = `https://solscan.io/tx/${hash}`;
+  a.target = "_blank";
+  a.rel = "noreferrer";
+  a.textContent = short(hash);
+  return a;
+}
+
+function tradeRow(t, columns) {
+  const row = document.createElement("tr");
+  for (const value of columns) {
+    const td = document.createElement("td");
+    if (typeof value === "object" && value !== null) {
+      td.append(value);
+    } else {
+      td.textContent = value;
+    }
+    row.append(td);
+  }
+  return row;
+}
+
+// Semicircle gauge: arc length ~251.3 (r=80). Needle sweeps -90..+90deg
+// for 0..100+ bps of weighted slippage.
+const ARC_LENGTH = Math.PI * 80;
+function renderDial(report) {
+  const bps = report.weightedSlippageBps;
+  const clamped = bps === null ? 0 : Math.max(0, Math.min(100, bps));
+  els.dialArc.style.strokeDasharray = `${(clamped / 100) * ARC_LENGTH} ${ARC_LENGTH}`;
+  els.dialNeedle.setAttribute("transform", `rotate(${-90 + (clamped / 100) * 180} 100 108)`);
+  setText(els.dialGrade, report.grade ?? "—");
+  setText(
+    els.dialBps,
+    bps === null ? "No priced swaps — no grade" : `${formatBps(bps)} weighted slippage`,
+  );
+}
+
+function renderStats(report) {
+  const stats = [
+    ["Execution grade", report.grade ?? "No grade", false],
+    ["Total volume", formatUsd(report.totalVolumeUsd), false],
+    ["Total hidden cost", formatUsd(report.totalHiddenCostUsd), report.totalHiddenCostUsd > 0],
+    ["Weighted slippage", formatBps(report.weightedSlippageBps), false],
+    ["Swaps priced", `${report.pricedCount} of ${report.tradeCount}`, false],
+  ];
+  els.reportStats.innerHTML = "";
+  for (const [label, value, isCost] of stats) {
+    const div = document.createElement("div");
+    div.className = `stat${isCost ? " cost" : ""}`;
+    const strong = document.createElement("strong");
+    strong.textContent = value;
+    const span = document.createElement("span");
+    span.textContent = label;
+    div.append(strong, span);
+    els.reportStats.append(div);
+  }
+}
+
+function barRow(label, sub, valueText, fraction, saved) {
+  const row = document.createElement("div");
+  row.className = "bar-row";
+  const labelEl = document.createElement("div");
+  labelEl.className = "bar-label";
+  labelEl.textContent = label;
+  const subEl = document.createElement("span");
+  subEl.className = "bar-sub";
+  subEl.textContent = sub;
+  labelEl.append(subEl);
+  const track = document.createElement("div");
+  track.className = "bar-track";
+  const fill = document.createElement("div");
+  fill.className = `bar-fill${saved ? " saved" : ""}`;
+  fill.style.width = `${Math.max(0, Math.min(100, fraction * 100)).toFixed(1)}%`;
+  track.append(fill);
+  const valueEl = document.createElement("div");
+  valueEl.className = "bar-value";
+  valueEl.textContent = valueText;
+  row.append(labelEl, track, valueEl);
+  return row;
+}
+
+function renderDex(report) {
+  els.dexList.innerHTML = "";
+  const maxCost = Math.max(0, ...report.costByDex.map((d) => Math.abs(d.totalHiddenCostUsd)));
+  for (const d of report.costByDex) {
+    els.dexList.append(
+      barRow(
+        d.dex,
+        `${d.tradeCount} swap${d.tradeCount === 1 ? "" : "s"} · ${d.poolCount} pool${d.poolCount === 1 ? "" : "s"} · ${formatBps(d.weightedSlippageBps)}`,
+        formatUsd(d.totalHiddenCostUsd),
+        maxCost > 0 ? Math.abs(d.totalHiddenCostUsd) / maxCost : 0,
+        d.totalHiddenCostUsd < 0,
+      ),
+    );
+  }
+  if (report.costByDex.length === 0) setText(els.dexList, "No priced swaps.");
+}
+
+function renderSide(report) {
+  els.sideBody.innerHTML = "";
+  for (const row of report.sideBreakdown) {
+    const tr = document.createElement("tr");
+    const cells = [
+      row.kind,
+      String(row.tradeCount),
+      formatUsd(row.totalVolumeUsd),
+      formatUsd(row.totalHiddenCostUsd),
+      formatBps(row.weightedSlippageBps),
+    ];
+    for (const text of cells) {
+      const td = document.createElement("td");
+      td.textContent = text;
+      tr.append(td);
+    }
+    if (row.totalHiddenCostUsd > 0) tr.children[3].className = "pos";
+    if (row.totalHiddenCostUsd < 0) tr.children[3].className = "neg";
+    els.sideBody.append(tr);
+  }
+}
+
+function confidenceLabel(t) {
+  if (t.status !== "ok") return "No market price";
+  return t.marketPriceEdge ? "Edge · nearest candle" : "Interpolated";
+}
+
+function visibleTrades() {
+  if (!currentReport) return [];
+  const side = els.sideFilter.value;
+  const rows = currentReport.trades.filter(
+    (t) => side === "all" || t.kind === side,
+  );
+  const sort = els.sortSelect.value;
+  const by = {
+    "time-desc": (a, b) => b.timestampMs - a.timestampMs,
+    "cost-desc": (a, b) => (b.hiddenCostUsd ?? -Infinity) - (a.hiddenCostUsd ?? -Infinity),
+    "slippage-desc": (a, b) => (b.slippageBps ?? -Infinity) - (a.slippageBps ?? -Infinity),
+    "volume-desc": (a, b) => b.volumeUsd - a.volumeUsd,
+  }[sort];
+  return [...rows].sort(by);
+}
+
+function renderTrades() {
+  els.tradesBody.innerHTML = "";
+  for (const t of visibleTrades()) {
+    const row = tradeRow(t, [
+      fmtTime(t.blockTimestamp),
+      t.kind,
+      formatUsd(t.volumeUsd),
+      fmtPrice(t.fillPriceUsd),
+      t.marketPriceUsd === null ? "—" : fmtPrice(t.marketPriceUsd),
+      formatBps(t.slippageBps),
+      formatUsd(t.hiddenCostUsd),
+      confidenceLabel(t),
+      txCell(t.txHash),
+    ]);
+    if (typeof t.slippageBps === "number" && t.slippageBps > 0) row.children[5].className = "pos";
+    if (typeof t.slippageBps === "number" && t.slippageBps < 0) row.children[5].className = "neg";
+    if (typeof t.hiddenCostUsd === "number" && t.hiddenCostUsd > 0) row.children[6].className = "pos";
+    if (typeof t.hiddenCostUsd === "number" && t.hiddenCostUsd < 0) row.children[6].className = "neg";
+    els.tradesBody.append(row);
+  }
+}
+
+function renderDistribution(report) {
+  els.distList.innerHTML = "";
+  const maxCount = Math.max(1, ...report.slippageDistribution.map((b) => b.count));
+  for (const b of report.slippageDistribution) {
+    els.distList.append(
+      barRow(
+        b.label,
+        `${b.count} swap${b.count === 1 ? "" : "s"} · ${formatUsd(b.hiddenCostUsd)}`,
+        `${b.count} · ${(b.share * 100).toFixed(0)}%`,
+        b.count / maxCount,
+        b.hiddenCostUsd < 0,
+      ),
+    );
+  }
+}
+
+function renderSize(report) {
+  const insight = report.sizeInsight;
+  els.sizeCards.innerHTML = "";
+  if (!insight) {
+    setText(els.sizeVerdict, "No priced swaps to compare.");
+    return;
+  }
+  setText(els.sizeVerdict, insight.verdict);
+  const cards = [
+    ["Largest swap", insight.largestVolume, false],
+    ["Worst fill", insight.highestSlippage, true],
+  ];
+  for (const [label, trade, isWorst] of cards) {
+    const div = document.createElement("div");
+    div.className = `size-card${isWorst ? " worst" : ""}`;
+    const strong = document.createElement("strong");
+    strong.textContent = formatUsd(trade.volumeUsd);
+    const kind = document.createElement("span");
+    kind.textContent = `${label} · ${trade.kind} · ${formatBps(trade.slippageBps)} · cost ${formatUsd(trade.hiddenCostUsd)} · ${fmtTime(trade.blockTimestamp)} UTC`;
+    div.append(strong, kind);
+    els.sizeCards.append(div);
+  }
+}
+
+function renderCapSimulator(report) {
+  const cap = Number(els.capSlider.value);
+  const result = cappedSavings(
+    report.trades.filter((t) => t.status === "ok"),
+    cap,
+  );
+  setText(els.capOutput, `${cap} bps`);
+  els.capResult.innerHTML = "";
+  const big = document.createElement("p");
+  big.className = "big";
+  big.textContent = `You would have saved ${formatUsd(result.savingsUsd)}`;
+  const lines = [
+    `Capped hidden cost: ${formatUsd(result.cappedTotalHiddenCostUsd)} (was ${formatUsd(report.totalHiddenCostUsd)})`,
+    `Capped weighted slippage: ${formatBps(result.cappedWeightedSlippageBps)} (was ${formatBps(report.weightedSlippageBps)})`,
+    result.savingsShare !== null
+      ? `That is ${(result.savingsShare * 100).toFixed(1)}% of the hidden cost.`
+      : "No positive hidden cost to save on.",
+  ];
+  els.capResult.append(big);
+  for (const line of lines) {
+    const p = document.createElement("p");
+    p.textContent = line;
+    els.capResult.append(p);
+  }
+  const dim = document.createElement("p");
+  dim.className = "dim";
+  dim.textContent = "Preset caps from the report: 10 bps saves " +
+    `${formatUsd(report.cappedSavings10.savingsUsd)}; 25 bps saves ${formatUsd(report.cappedSavings25.savingsUsd)}.`;
+  els.capResult.append(dim);
+}
+
+function buildShareText(report, label) {
+  const cap10 = report.cappedSavings10;
+  return [
+    `SlipTrace: ${label || `wallet ${short(report.wallet)}`} — grade ${report.grade ?? "—"}`,
+    `${report.pricedCount} swaps, ${formatUsd(report.totalVolumeUsd)} volume, ${formatUsd(report.totalHiddenCostUsd)} hidden cost (${formatBps(report.weightedSlippageBps)} weighted slippage).`,
+    `Worst fill: ${formatBps(report.worstFills[0]?.slippageBps)} (${formatUsd(report.worstFills[0]?.hiddenCostUsd)}).`,
+    `Capping every fill at 10 bps would have saved ${formatUsd(cap10.savingsUsd)}.`,
+    `Data: CoinGecko API. Not trading advice.`,
+  ].join("\n");
+}
+
+function reportToCsv(report) {
+  const header = ["time_utc", "kind", "volume_usd", "fill_price_usd", "market_price_usd", "slippage_bps", "hidden_cost_usd", "price_confidence", "pool_dex", "pool_address", "tx_hash"];
+  const escape = (value) => {
+    const text = value === null || value === undefined ? "" : String(value);
+    return /[",\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+  };
+  const rows = report.trades.map((t) =>
+    [
+      t.blockTimestamp,
+      t.kind,
+      t.volumeUsd,
+      t.fillPriceUsd,
+      t.marketPriceUsd,
+      t.slippageBps,
+      t.hiddenCostUsd,
+      t.status !== "ok" ? "no-market-price" : t.marketPriceEdge ? "edge-nearest-candle" : "interpolated",
+      t.poolDex,
+      t.poolAddress,
+      t.txHash,
+    ]
+      .map(escape)
+      .join(","),
+  );
+  return [header.join(","), ...rows].join("\n");
+}
+
+function download(filename, text, mime) {
+  const blob = new Blob([text], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+// Scroll fix: the page must open at the top. renderReport only scrolls
+// when the user explicitly asked for a report (button click); the
+// auto-loaded bundled sample renders in place and never moves the page.
+function renderReport(sample, options = {}) {
+  const shouldScroll = options.scroll !== false;
+  const report = buildReport({
+    wallet: sample.wallet,
+    trades: sample.trades,
+    candlesByPool: sample.ohlcv_minute_by_pool,
+  });
+  currentReport = report;
+  currentSample = sample;
+  els.walletInput.value = sample.wallet;
+  els.reportCard.hidden = false;
+  const label = sample.reportLabel || `wallet ${sample.wallet}`;
+  const fetchedAt = sample.fetched_at_utc || sample.captured_at_utc;
+  if (sample.source === "live-geckoterminal") {
+    els.liveBadge.hidden = false;
+    setText(
+      els.liveBadge,
+      `LIVE — fetched just now from GeckoTerminal / CoinGecko (no key, no server)`,
+    );
+    setText(
+      els.reportMeta,
+      `${label} — ${report.tradeCount} swaps in the sampled window ` +
+        `(${sample.trades[sample.trades.length - 1]?.block_timestamp || "?"} to ` +
+        `${sample.trades[0]?.block_timestamp || "?"}). Fetched live ${fetchedAt}.`,
+    );
+  } else if (sample.source === "live-server") {
+    els.liveBadge.hidden = false;
+    setText(
+      els.liveBadge,
+      `LIVE — fetched just now via the SlipTrace server (CoinGecko Analyst API)`,
+    );
+    setText(
+      els.reportMeta,
+      `${label} — ${report.tradeCount} swaps in the sampled window ` +
+        `(${sample.trades[sample.trades.length - 1]?.block_timestamp || "?"} to ` +
+        `${sample.trades[0]?.block_timestamp || "?"}). Fetched live ${fetchedAt}.`,
+    );
+  } else {
+    els.liveBadge.hidden = true;
+    setText(
+      els.reportMeta,
+      `Wallet ${sample.wallet} — ${report.tradeCount} swaps in the sampled window ` +
+        `(${sample.trades[sample.trades.length - 1]?.block_timestamp || "?"} to ` +
+        `${sample.trades[0]?.block_timestamp || "?"}). Sample captured ${sample.captured_at_utc} from CoinGecko.`,
+    );
+  }
+  setText(els.verdictText, report.verdict ?? "No grade could be given for this sample.");
+  renderDial(report);
+  renderStats(report);
+  renderCapSimulator(report);
+  renderDex(report);
+  renderSide(report);
+  renderDistribution(report);
+  renderSize(report);
+
+  els.bestBody.innerHTML = "";
+  for (const t of report.bestFills) {
+    els.bestBody.append(
+      tradeRow(t, [fmtTime(t.blockTimestamp), t.kind, formatBps(t.slippageBps), formatUsd(t.hiddenCostUsd), txCell(t.txHash)]),
+    );
+  }
+
+  els.worstBody.innerHTML = "";
+  for (const t of report.worstFills) {
+    els.worstBody.append(
+      tradeRow(t, [fmtTime(t.blockTimestamp), t.kind, formatBps(t.slippageBps), formatUsd(t.hiddenCostUsd), txCell(t.txHash)]),
+    );
+  }
+
+  renderTrades();
+  setText(
+    els.unpricedNote,
+    report.unpricedCount > 0
+      ? `${report.unpricedCount} swap(s) had no market price (no OHLCV for their pool) and were excluded from totals.`
+      : "Every swap in this sample had a market price.",
+  );
+  setText(els.shareText, buildShareText(report, label));
+  if (shouldScroll) els.reportCard.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function bundledSample() {
+  return window.SLIPTRACE_SAMPLE && typeof window.SLIPTRACE_SAMPLE === "object"
+    ? window.SLIPTRACE_SAMPLE
+    : null;
+}
+
+els.loadSample.addEventListener("click", () => {
+  const sample = bundledSample();
+  if (!sample) {
+    setText(
+      els.walletStatus,
+      "No sample is bundled in this build. Load a captured sample JSON (scripts/capture-sample.py) to see a report.",
+    );
+    return;
+  }
+  const typed = els.walletInput.value.trim();
+  if (typed && typed !== sample.wallet) {
+    setText(
+      els.walletStatus,
+      `That wallet (${typed.slice(0, 12)}…) is not the bundled sample. This button only loads the bundled sample for wallet ${sample.wallet}. To see YOUR wallet, paste the full address in chat and I will capture a fresh CoinGecko sample for it — or run the SlipTrace server and use its live wallet check.`,
+    );
+    return;
+  }
+  try {
+    renderReport(sample);
+    setText(els.walletStatus, `Loaded the real CoinGecko sample for wallet ${sample.wallet}.`);
+  } catch (error) {
+    setText(els.walletStatus, `Could not build the report: ${error.message}`);
+  }
+});
+
+els.sampleFile.addEventListener("change", async () => {
+  const file = els.sampleFile.files?.[0];
+  if (!file) return;
+  try {
+    const sample = JSON.parse(await file.text());
+    if (!sample.wallet || !Array.isArray(sample.trades) || !sample.ohlcv_minute_by_pool) {
+      throw new Error("file is not a SlipTrace sample (needs wallet, trades, ohlcv_minute_by_pool)");
+    }
+    renderReport(sample);
+    setText(els.walletStatus, `Loaded ${file.name}: ${sample.trades.length} swaps.`);
+  } catch (error) {
+    setText(els.walletStatus, `Could not load that file: ${error.message}`);
+  }
+  els.sampleFile.value = "";
+});
+
+function publicPageUrl() {
+  // Wallet-app deep links only work from a real public HTTPS page: a
+  // wallet app cannot open a file on the phone or a localhost preview.
+  if (window.location.protocol !== "https:") return null;
+  return window.location.href.split("#")[0];
+}
+
+els.connectWallet.addEventListener("click", async () => {
+  const provider =
+    window?.phantom?.solana || window?.solflare || window?.solana || null;
+  if (!provider || typeof provider.connect !== "function") {
+    const appBox = $("#wallet-app-box");
+    if (appBox) appBox.hidden = false;
+    const url = publicPageUrl();
+    const phantomLink = $("#open-phantom");
+    const solflareLink = $("#open-solflare");
+    const appStatus = $("#wallet-app-status");
+    if (url) {
+      const encoded = encodeURIComponent(url);
+      if (phantomLink) phantomLink.href = `https://phantom.app/ul/browse/${encoded}?ref=sliptrace`;
+      if (solflareLink) solflareLink.href = `https://solflare.com/ul/v1/browse/${encoded}?ref=sliptrace`;
+      if (appStatus) setText(appStatus, "Deep links are ready — tap one above to reopen this page inside the wallet app, then tap Connect again there.");
+    } else {
+      if (phantomLink) phantomLink.removeAttribute("href");
+      if (solflareLink) solflareLink.removeAttribute("href");
+      if (appStatus) {
+        setText(
+          appStatus,
+          "Deep links are off here: this is a file/local preview, and a wallet app cannot open it. Open the public demo link first, then the buttons above will work — or just paste your public wallet address above, which always works.",
+        );
+      }
+    }
+    setText(
+      els.walletStatus,
+      "No Phantom/Solflare wallet was detected in this browser — see the wallet-app options below. Pasting your public address above always works instead. This only ever reads your public address; nothing is signed, and SlipTrace never asks for a seed phrase or private key.",
+    );
+    return;
+  }
+  try {
+    const response = await provider.connect();
+    const address = response?.publicKey?.toString?.() || provider.publicKey?.toString?.();
+    if (!address) throw new Error("wallet did not return an address");
+    els.walletInput.value = address;
+    setText(
+      els.walletStatus,
+      `Connected ${address} (address only, nothing signed). For a live report on this wallet, use the live wallet check when the page is served by the SlipTrace server — or run scripts/capture-sample.py --wallet ${address} and load the JSON here.`,
+    );
+  } catch (error) {
+    setText(els.walletStatus, `Wallet connection failed: ${error.message}`);
+  }
+});
+
+// ---- Live check (keyless GeckoTerminal, no key, no server) ----
+const GT_BASES = [
+  "https://api.geckoterminal.com/api/v2",
+  "https://api.coingecko.com/api/v3/onchain",
+];
+const ADDR_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+const MAX_LIVE_POOLS = 5;
+
+async function gtFetch(path) {
+  let response;
+  let lastNetworkError = null;
+  for (const base of GT_BASES) {
+    try {
+      response = await fetch(`${base}${path}`, {
+        mode: "cors",
+        credentials: "omit",
+        headers: { Accept: "application/json" },
+      });
+      break;
+    } catch (error) {
+      lastNetworkError = error;
+      response = null;
+    }
+  }
+  if (!response) {
+    throw new Error(
+      "Could not reach GeckoTerminal from this preview. This file preview blocks live internet calls — open the public live demo link (or Chrome) and try again. Your connection is fine; the preview itself is blocking the fetch.",
+    );
+  }
+  if (response.status === 429) {
+    const retryAfter = response.headers.get("retry-after");
+    throw new Error(
+      `Rate limited by GeckoTerminal (429)${retryAfter ? ` — it asked to wait ${retryAfter} seconds` : ""}. Wait a minute and try again.`,
+    );
+  }
+  if (response.status === 401) {
+    throw new Error("GeckoTerminal refused this request (401): this endpoint needs an API key, so it cannot run keyless in the browser.");
+  }
+  if (response.status === 404) {
+    throw new Error("Not found (404): check the pool address or token mint — it may not exist on Solana.");
+  }
+  if (!response.ok) {
+    throw new Error(`GeckoTerminal returned HTTP ${response.status}. Try again in a moment.`);
+  }
+  return response.json();
+}
+
+function newestTrades(rawTrades, maxTrades) {
+  const sorted = [...rawTrades].sort(
+    (a, b) => Date.parse(b.block_timestamp) - Date.parse(a.block_timestamp),
+  );
+  return sorted.slice(0, maxTrades);
+}
+
+async function fetchPoolOhlcv(pool) {
+  const payload = await gtFetch(
+    `/networks/solana/pools/${pool}/ohlcv/minute?aggregate=1&limit=120`,
+  );
+  return extractOhlcvList(payload);
+}
+
+async function liveCheckPool(pool, maxTrades) {
+  const tradesPayload = await gtFetch(`/networks/solana/pools/${pool}/trades`);
+  const all = mapGeckoTerminalTrades(tradesPayload, pool);
+  const anomalous = all.filter((t) => t.is_anomalous);
+  const usable = all.filter((t) => !t.is_anomalous);
+  if (usable.length === 0) {
+    throw new Error("This pool returned trades, but none were usable (all flagged anomalous). Try another pool.");
+  }
+  const trades = newestTrades(usable, maxTrades);
+  let candles = [];
+  try {
+    candles = await fetchPoolOhlcv(pool);
+  } catch {
+    candles = [];
+  }
+  return {
+    sample: {
+      wallet: pool,
+      reportLabel: `pool ${short(pool)}`,
+      source: "live-geckoterminal",
+      fetched_at_utc: new Date().toISOString(),
+      trades,
+      ohlcv_minute_by_pool: candlesByPoolFromLists({ [pool]: candles }),
+    },
+    note:
+      candles.length === 0
+        ? "Live trades loaded, but no minute OHLCV came back for this pool — swaps are shown unpriced, not guessed."
+        : anomalous.length > 0
+          ? `${anomalous.length} anomalous trade(s) were left out of the report.`
+          : null,
+  };
+}
+
+async function liveCheckToken(mint, maxTrades) {
+  const tokenPayload = await gtFetch(
+    `/networks/solana/tokens/${mint}?include=top_pools`,
+  );
+  const pools = topPoolsFromTokenResponse(tokenPayload, MAX_LIVE_POOLS);
+  if (pools.length === 0) {
+    throw new Error("No pools were found for this token mint. Check the mint address.");
+  }
+  const settled = await Promise.allSettled(
+    pools.map((pool) =>
+      gtFetch(`/networks/solana/pools/${pool}/trades`).then((payload) =>
+        mapGeckoTerminalTrades(payload, pool),
+      ),
+    ),
+  );
+  const all = settled
+    .flatMap((r) => (r.status === "fulfilled" ? r.value : []))
+    .filter((t) => !t.is_anomalous);
+  if (all.length === 0) {
+    throw new Error("This token's top pools returned no usable trades right now. Try again later or check a pool directly.");
+  }
+  const trades = newestTrades(all, maxTrades);
+  const keptPools = [...new Set(trades.map((t) => t.pool_address))].slice(0, MAX_LIVE_POOLS);
+  const candleSettled = await Promise.allSettled(
+    keptPools.map(async (pool) => [pool, await fetchPoolOhlcv(pool)]),
+  );
+  const lists = {};
+  for (const result of candleSettled) {
+    if (result.status === "fulfilled") lists[result.value[0]] = result.value[1];
+  }
+  return {
+    sample: {
+      wallet: mint,
+      reportLabel: `token ${short(mint)} · top ${pools.length} pool${pools.length === 1 ? "" : "s"}`,
+      source: "live-geckoterminal",
+      fetched_at_utc: new Date().toISOString(),
+      trades,
+      ohlcv_minute_by_pool: candlesByPoolFromLists(lists),
+    },
+    note:
+      Object.keys(lists).length === 0
+        ? "Live trades loaded, but no minute OHLCV came back for these pools — swaps are shown unpriced, not guessed."
+        : `Checked the token's top ${pools.length} pool(s); token-level trades are not on the keyless API, so the top pools are the live route.`,
+  };
+}
+
+// Live-demo status: tell the user plainly what works from this page.
+(function liveEnvNote() {
+  if (!els.liveEnvStatus) return;
+  if (window.location.protocol === "file:") {
+    setText(
+      els.liveEnvStatus,
+      "Live demo: you opened a file preview — some app viewers block live internet calls, so a live check may fail here even though the API is fine. On the public demo link it works for any user, no key needed.",
+    );
+  } else if (window.location.protocol === "https:") {
+    setText(
+      els.liveEnvStatus,
+      "Live demo: this page is on a public link, so the live pool/token check below works for any user, right in the browser — no key, no server, nothing signed.",
+    );
+  } else {
+    setText(
+      els.liveEnvStatus,
+      "Live demo: the live pool/token check below works from a normal browser on a public link — no key, no server. A local preview may block it.",
+    );
+  }
+})();
+
+els.tryLivePool.addEventListener("click", () => {
+  els.liveMode.value = "pool";
+  els.liveAddress.value = "31p1hptjhFo6ZD8oBqkfutNXQKGGPyi7YcEAfsyKW777";
+  els.liveCheck.click();
+});
+
+els.liveCheck.addEventListener("click", async () => {
+  const address = els.liveAddress.value.trim();
+  const mode = els.liveMode.value;
+  const maxTrades = Number(els.liveMax.value) || 10;
+  if (!ADDR_RE.test(address)) {
+    setText(
+      els.liveStatus,
+      "That does not look like a Solana address (32–44 base58 characters). Paste a pool address or token mint.",
+    );
+    return;
+  }
+  els.liveCheck.disabled = true;
+  setText(els.liveStatus, "Fetching live trades from GeckoTerminal…");
+  try {
+    const { sample, note } = await (mode === "token"
+      ? liveCheckToken(address, maxTrades)
+      : liveCheckPool(address, maxTrades));
+    renderReport(sample);
+    setText(
+      els.liveStatus,
+      `Live report ready: ${sample.trades.length} trade(s) fetched just now.${note ? ` ${note}` : ""}`,
+    );
+  } catch (error) {
+    setText(els.liveStatus, `Live check failed: ${error.message}`);
+  } finally {
+    els.liveCheck.disabled = false;
+  }
+});
+
+// ---- Live wallet check (only when served by scripts/server.mjs) ----
+async function detectServer() {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3000);
+    const response = await fetch("/api/health", { signal: controller.signal });
+    clearTimeout(timer);
+    if (response.ok) els.serverWalletBox.hidden = false;
+  } catch {
+    // Static preview / plain static host: no server, box stays hidden.
+  }
+}
+
+els.serverWalletCheck.addEventListener("click", async () => {
+  const address = els.serverWalletInput.value.trim();
+  if (!ADDR_RE.test(address)) {
+    setText(
+      els.serverWalletStatus,
+      "That does not look like a Solana wallet address (32–44 base58 characters).",
+    );
+    return;
+  }
+  els.serverWalletCheck.disabled = true;
+  setText(els.serverWalletStatus, "Fetching live wallet trades via the server…");
+  try {
+    const response = await fetch(
+      `/api/report?wallet=${encodeURIComponent(address)}&max_trades=10`,
+    );
+    if (response.status === 429) {
+      throw new Error("The server is rate limited by CoinGecko right now (429). Wait a minute and try again.");
+    }
+    if (response.status === 503) {
+      throw new Error("The server has no CoinGecko API key configured (503). Set COINGECKO_API_KEY on the server.");
+    }
+    if (!response.ok) {
+      throw new Error(`The server returned HTTP ${response.status}.`);
+    }
+    const sample = await response.json();
+    if (!sample || !Array.isArray(sample.trades) || sample.trades.length === 0) {
+      throw new Error("The server returned no trades for this wallet.");
+    }
+    sample.source = "live-server";
+    sample.reportLabel = `wallet ${short(sample.wallet)}`;
+    renderReport(sample);
+    setText(els.serverWalletStatus, `Live wallet report ready: ${sample.trades.length} trade(s).`);
+  } catch (error) {
+    setText(els.serverWalletStatus, `Live wallet check failed: ${error.message}`);
+  } finally {
+    els.serverWalletCheck.disabled = false;
+  }
+});
+
+detectServer();
+
+// Cap simulator controls.
+function syncCapFromSlider() {
+  els.capInput.value = els.capSlider.value;
+  if (currentReport) renderCapSimulator(currentReport);
+}
+function syncCapFromInput() {
+  const value = Math.max(0, Math.min(500, Number(els.capInput.value) || 0));
+  els.capSlider.value = Math.min(100, value);
+  els.capInput.value = value;
+  if (currentReport) renderCapSimulator(currentReport);
+}
+els.capSlider.addEventListener("input", () => {
+  for (const button of els.capPresets.querySelectorAll("button")) button.classList.remove("active");
+  syncCapFromSlider();
+});
+els.capInput.addEventListener("change", syncCapFromInput);
+els.capPresets.addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-cap]");
+  if (!button) return;
+  for (const other of els.capPresets.querySelectorAll("button")) other.classList.remove("active");
+  button.classList.add("active");
+  els.capSlider.value = button.dataset.cap;
+  syncCapFromSlider();
+});
+
+// Trade table filters.
+els.sideFilter.addEventListener("change", renderTrades);
+els.sortSelect.addEventListener("change", renderTrades);
+
+// Share & export.
+els.copyShare.addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(els.shareText.value);
+    setText(els.exportStatus, "Summary copied to clipboard.");
+  } catch {
+    els.shareText.select();
+    document.execCommand("copy");
+    setText(els.exportStatus, "Summary selected — copy it with Ctrl/Cmd+C.");
+  }
+});
+els.exportJson.addEventListener("click", () => {
+  if (!currentReport) return;
+  download(`sliptrace-report-${currentReport.wallet.slice(0, 8)}.json`, JSON.stringify(currentReport, null, 2), "application/json");
+  setText(els.exportStatus, "Report JSON downloaded.");
+});
+els.exportCsv.addEventListener("click", () => {
+  if (!currentReport) return;
+  download(`sliptrace-swaps-${currentReport.wallet.slice(0, 8)}.csv`, reportToCsv(currentReport), "text/csv");
+  setText(els.exportStatus, "Swaps CSV downloaded.");
+});
+
+// Auto-load the bundled sample in the single-file preview so the report is
+// visible immediately; the multi-file app waits for the button instead.
+function hideLoader() {
+  const loader = document.getElementById("loader");
+  if (loader) loader.remove();
+}
+if (bundledSample()) {
+  try {
+    renderReport(bundledSample(), { scroll: false });
+    if (typeof window !== "undefined" && window.scrollTo) window.scrollTo(0, 0);
+  } catch (error) {
+    setText(els.walletStatus, `Bundled sample could not be rendered: ${error.message}`);
+  } finally {
+    hideLoader();
+  }
+} else {
+  // No bundled sample (multi-file app): do not leave the loader up.
+  hideLoader();
+}
+// Safety net: never leave a blank/black loader on screen.
+setTimeout(hideLoader, 8000);

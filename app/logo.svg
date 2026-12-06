@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" role="img" aria-label="SlipTrace logo">
+  <title>SlipTrace</title>
+  <desc>Interlocking folded-ribbon letter S in ink-navy, lime and teal — SlipTrace's own palette.</desc>
+  <rect width="120" height="120" rx="26" fill="#0b1220"/>
+  <!-- Folded ribbon S: lime upper band, teal lower band, one ribbon crossing over the other. -->
+  <path d="M88 36 C88 24 76 18 62 18 C46 18 34 26 34 38 C34 48 44 52 58 56"
+        fill="none" stroke="#c8f542" stroke-width="15" stroke-linecap="round"/>
+  <path d="M58 56 C74 60 86 66 86 80 C86 94 74 102 58 102 C44 102 34 96 30 86"
+        fill="none" stroke="#2dd4bf" stroke-width="15" stroke-linecap="round"/>
+  <!-- Fold highlight where the two bands cross. -->
+  <path d="M58 48 L66 56 L58 64 L50 56 Z" fill="#e9ff8a"/>
+  <path d="M88 36 C88 24 76 18 62 18" fill="none" stroke="#ffffff" stroke-opacity="0.35" stroke-width="4" stroke-linecap="round"/>
+  <path d="M86 80 C86 94 74 102 58 102" fill="none" stroke="#ffffff" stroke-opacity="0.25" stroke-width="4" stroke-linecap="round"/>
+</svg>

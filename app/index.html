@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SlipTrace — Solana execution-quality report</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Crect width='120' height='120' rx='26' fill='%230b1220'/%3E%3Cpath d='M88 36C88 24 76 18 62 18 46 18 34 26 34 38 34 48 44 52 58 56 74 60 86 66 86 80 86 94 74 102 58 102 44 102 34 96 30 86' fill='none' stroke='%23c8f542' stroke-width='15' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="./styles.css">
+<style>
+  html, body { background: #0e1526; }
+  #loader { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; background: #0e1526; color: #e8eef7; font-family: system-ui, sans-serif; text-align: center; padding: 24px; }
+  #loader p { margin: 0; opacity: .85; }
+  #loader .loader-spin { width: 28px; height: 28px; border: 3px solid #2a3a5c; border-top-color: #c8f542; border-radius: 50%; animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<!-- Logo symbol (same artwork as app/logo.svg), used by the header and the loader so the single-file preview stays self-contained. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="st-logo-symbol" viewBox="0 0 120 120">
+    <rect width="120" height="120" rx="26" fill="#0b1220"/>
+    <path d="M88 36 C88 24 76 18 62 18 C46 18 34 26 34 38 C34 48 44 52 58 56" fill="none" stroke="#c8f542" stroke-width="15" stroke-linecap="round"/>
+    <path d="M58 56 C74 60 86 66 86 80 C86 94 74 102 58 102 C44 102 34 96 30 86" fill="none" stroke="#2dd4bf" stroke-width="15" stroke-linecap="round"/>
+    <path d="M58 48 L66 56 L58 64 L50 56 Z" fill="#e9ff8a"/>
+  </symbol>
+</svg>
+<div id="loader" role="status"><svg class="loader-logo" aria-hidden="true"><use href="#st-logo-symbol"/></svg><div class="loader-spin"></div><p><strong>SlipTrace</strong> is loading your report…</p><p>First open takes a few seconds — the whole report is in one file.</p></div>
+<header class="hero">
+  <div class="wrap hero-grid">
+    <div class="hero-copy">
+      <p class="mark"><svg class="logo-mark" aria-hidden="true"><use href="#st-logo-symbol"/></svg> SLIPTRACE <span class="mark-sep">/</span> SOLANA EXECUTION REPORT</p>
+      <h1>Every swap<br>has a <span class="lime">price</span>.<br>Find yours.</h1>
+      <p class="sub">SlipTrace compares each swap's fill price with the pool's market price at that exact minute, using live CoinGecko data. The difference is your hidden cost — in dollars, not vibes.</p>
+      <div class="hero-cta">
+        <a class="button primary" href="#live-panel" id="cta-live">Check a pool live</a>
+        <a class="button hero-secondary" href="#wallet-panel" id="cta-sample">Load bundled sample</a>
+      </div>
+      <p class="hero-facts"><span>READ-ONLY</span><span>NO SIGNING</span><span>NO MONEY MOVES</span></p>
+    </div>
+    <div class="dial" id="dial" aria-label="Execution grade dial">
+      <svg viewBox="0 0 200 128" role="img" aria-label="Execution grade gauge">
+        <path class="dial-track" d="M20,108 A80,80 0 0 1 180,108" fill="none" />
+        <path class="dial-arc" id="dial-arc" d="M20,108 A80,80 0 0 1 180,108" fill="none" />
+        <g id="dial-needle" transform="rotate(-90 100 108)">
+          <line x1="100" y1="108" x2="100" y2="42" />
+        </g>
+        <circle cx="100" cy="108" r="7" class="dial-hub" />
+      </svg>
+      <p class="dial-grade" id="dial-grade">—</p>
+      <p class="dial-bps" id="dial-bps">Load the sample to see your grade</p>
+      <p class="dial-scale"><span>0 bps</span><span>50</span><span>100+</span></p>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="panel input-panel" id="wallet-panel" aria-label="Wallet">
+    <p class="eyebrow">01 — PICK A WALLET</p>
+    <h2>Whose fills are we auditing?</h2>
+    <label for="wallet-input">Solana wallet address</label>
+    <div class="row">
+      <input id="wallet-input" type="text" inputmode="text" autocomplete="off"
+        placeholder="Paste a Solana wallet address" spellcheck="false">
+      <button id="load-sample" class="button primary" type="button">Load bundled sample</button>
+    </div>
+    <div class="row">
+      <button id="connect-wallet" class="button" type="button">Connect wallet (address only)</button>
+      <label class="file-button button" for="sample-file">Load a captured sample JSON</label>
+      <input id="sample-file" type="file" accept="application/json,.json" hidden>
+    </div>
+    <div id="wallet-app-box" hidden>
+      <p class="note"><strong>No wallet found in this browser.</strong> This browser has no Phantom or Solflare installed, so there is nothing to connect to here. You have two ways in:</p>
+      <ol class="method">
+        <li><strong>Open this page inside a wallet app.</strong> Tap below — it opens this exact page in the Phantom or Solflare app browser, where Connect works. This only works from the public demo link (a wallet app cannot open a file on your phone).</li>
+        <li><strong>Paste your public wallet address above instead.</strong> That always works, no wallet app needed — then use the live wallet check (when served by the server) or load a captured sample.</li>
+      </ol>
+      <div class="row">
+        <a class="button primary" id="open-phantom" href="#" target="_blank" rel="noreferrer">Open in Phantom</a>
+        <a class="button" id="open-solflare" href="#" target="_blank" rel="noreferrer">Open in Solflare</a>
+      </div>
+      <p class="note" id="wallet-app-status"></p>
+      <p class="note"><strong>SlipTrace never asks for a seed phrase or private key.</strong> If anything ever does, it is not SlipTrace — close it.</p>
+    </div>
+    <p class="note" id="wallet-status">The sample is real CoinGecko data captured 2026-12-05: 10 recent swaps from one wallet, priced against each pool's minute OHLCV. Connecting a wallet only reads its public address; it never asks you to sign anything.</p>
+    <p class="note">To check a different wallet, use the Live check below for a pool/token, run the SlipTrace server for a whole wallet, or run <code>python3 scripts/capture-sample.py --wallet &lt;address&gt;</code> (server-side, uses the registered CoinGecko connection) and load the JSON file it writes here. The browser never sees an API key: the live check uses the keyless GeckoTerminal API, and wallet lookups go through the server.</p>
+  </section>
+
+  <section class="panel" id="live-panel" aria-label="Live check">
+    <p class="eyebrow">LIVE CHECK — NO KEY, NO SERVER</p>
+    <h2>Check a pool or token live, right now</h2>
+    <p class="note">This fetches live trades and minute OHLCV straight from GeckoTerminal (CoinGecko's public onchain API) in your browser — no API key, no server, nothing signed. Paste a Solana pool address or a token mint.</p>
+    <p class="note" id="live-env-status">Checking whether live calls work from this page…</p>
+    <div class="row filters">
+      <label class="inline-label" for="live-mode">What is this?</label>
+      <select id="live-mode">
+        <option value="pool">Pool address</option>
+        <option value="token">Token mint</option>
+      </select>
+      <label class="inline-label" for="live-max">Max trades</label>
+      <select id="live-max">
+        <option value="10">10</option>
+        <option value="25">25</option>
+        <option value="50">50</option>
+      </select>
+    </div>
+    <label for="live-address">Solana pool address or token mint</label>
+    <div class="row">
+      <input id="live-address" type="text" inputmode="text" autocomplete="off"
+        placeholder="e.g. 31p1hptjhFo6ZD8oBqkfutNXQKGGPyi7YcEAfsyKW777" spellcheck="false">
+      <button id="live-check" class="button primary" type="button">Check live</button>
+      <button id="try-live-pool" class="button" type="button">Try a live pool (BONK)</button>
+    </div>
+    <p class="note" id="live-status">Try the BONK/USDC pool above, or paste any Solana pool address. For a token mint, SlipTrace checks that token's top 5 pools (token-level trades are not available on the keyless API, so the top pools are the live route).</p>
+    <div id="server-wallet-box" hidden>
+      <p class="eyebrow">LIVE WALLET — NEEDS THE SLIPTRACE SERVER</p>
+      <p class="note">This page is being served by the SlipTrace server, so a whole wallet's trades can be checked live too (the keyless API has no wallet-trades endpoint). The server holds the CoinGecko key; the browser never sees it.</p>
+      <label for="server-wallet-input">Solana wallet address</label>
+      <div class="row">
+        <input id="server-wallet-input" type="text" inputmode="text" autocomplete="off"
+          placeholder="Paste a Solana wallet address" spellcheck="false">
+        <button id="server-wallet-check" class="button primary" type="button">Check live wallet</button>
+      </div>
+      <p class="note" id="server-wallet-status"></p>
+    </div>
+  </section>
+
+  <section class="panel" id="report-card" aria-label="Execution report" hidden>
+    <p class="eyebrow">02 — THE VERDICT</p>
+    <p class="live-badge" id="live-badge" hidden></p>
+    <p class="meta" id="report-meta"></p>
+    <p class="verdict" id="verdict-text"></p>
+    <div class="stats" id="report-stats"></div>
+
+    <p class="eyebrow">03 — WHAT IF YOU CAPPED SLIPPAGE?</p>
+    <h3>The cap simulator</h3>
+    <p class="note">Move the cap and see what the same 10 swaps would have cost if no fill had been allowed to slip past it. Fills that beat the market keep their saving; only the expensive ones are capped. Nothing here changes your real trades — it shows what a cap would have been worth.</p>
+    <div class="sim">
+      <div class="sim-controls">
+        <label for="cap-slider">Slippage cap <output id="cap-output" for="cap-slider">10 bps</output></label>
+        <input id="cap-slider" type="range" min="0" max="100" step="1" value="10">
+        <div class="sim-presets" id="cap-presets">
+          <button type="button" data-cap="10">10 bps</button>
+          <button type="button" data-cap="25">25 bps</button>
+          <button type="button" data-cap="50">50 bps</button>
+        </div>
+        <label for="cap-input">Custom cap (bps)</label>
+        <input id="cap-input" type="number" min="0" max="500" step="1" value="10">
+      </div>
+      <div class="sim-result" id="cap-result"></div>
+    </div>
+
+    <p class="eyebrow">04 — WHERE THE COST LIVES</p>
+    <h3>Hidden cost by DEX</h3>
+    <p class="note">Same swaps, grouped by the DEX that executed them. The bar is the hidden cost; a negative cost means fills on that DEX beat the market on balance.</p>
+    <div class="bars" id="dex-list"></div>
+
+    <h3>Buys vs sells</h3>
+    <p class="note">Same priced swaps, split by side. Both rows always show, even if a sample has no buys or no sells.</p>
+    <div class="table-wrap">
+      <table id="side-table">
+        <thead><tr><th>Side</th><th>Swaps</th><th>Volume</th><th>Hidden cost</th><th>Weighted slippage</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+
+    <p class="eyebrow">05 — THE SHAPE OF SLIPPAGE</p>
+    <h3>Slippage distribution</h3>
+    <p class="note">How many swaps landed in each slippage band — and what each band cost in total.</p>
+    <div class="bars" id="dist-list"></div>
+
+    <p class="eyebrow">06 — SIZE VS SLIPPAGE</p>
+    <h3>Did size cause the damage?</h3>
+    <p class="verdict" id="size-verdict"></p>
+    <div class="size-cards" id="size-cards"></div>
+
+    <p class="eyebrow">07 — BEST FILLS</p>
+    <h3>Fills that beat the market</h3>
+    <p class="note">Negative cost is good: these swaps executed better than the interpolated market price.</p>
+    <div class="table-wrap">
+      <table id="best-table">
+        <thead><tr><th>Time (UTC)</th><th>Side</th><th>Fill vs market</th><th>Saved</th><th>Tx</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+
+    <p class="eyebrow">08 — WORST FILLS</p>
+    <h3>Where you paid the most</h3>
+    <div class="table-wrap">
+      <table id="worst-table">
+        <thead><tr><th>Time (UTC)</th><th>Side</th><th>Fill vs market</th><th>Hidden cost</th><th>Tx</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+
+    <p class="eyebrow">09 — EVERY PRICED SWAP</p>
+    <h3>The full receipt</h3>
+    <div class="row filters">
+      <label class="inline-label" for="side-filter">Side</label>
+      <select id="side-filter">
+        <option value="all">All</option>
+        <option value="buy">Buys only</option>
+        <option value="sell">Sells only</option>
+      </select>
+      <label class="inline-label" for="sort-select">Sort by</label>
+      <select id="sort-select">
+        <option value="time-desc">Newest first</option>
+        <option value="cost-desc">Hidden cost (high first)</option>
+        <option value="slippage-desc">Slippage (high first)</option>
+        <option value="volume-desc">Volume (high first)</option>
+      </select>
+    </div>
+    <div class="table-wrap">
+      <table id="trades-table">
+        <thead><tr><th>Time (UTC)</th><th>Side</th><th>Volume</th><th>Fill price</th><th>Market price</th><th>Slippage</th><th>Hidden cost</th><th>Confidence</th><th>Tx</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <p class="note" id="unpriced-note"></p>
+
+    <p class="eyebrow">10 — TAKE IT WITH YOU</p>
+    <h3>Share &amp; export</h3>
+    <label for="share-text">Share summary</label>
+    <textarea id="share-text" rows="4" readonly></textarea>
+    <div class="row">
+      <button id="copy-share" class="button primary" type="button">Copy summary</button>
+      <button id="export-json" class="button" type="button">Export report (JSON)</button>
+      <button id="export-csv" class="button" type="button">Export swaps (CSV)</button>
+    </div>
+    <p class="note" id="export-status"></p>
+  </section>
+
+  <section class="panel" aria-label="Methodology">
+    <p class="eyebrow">HOW IT WORKS</p>
+    <h2>The receipt, explained</h2>
+    <ol class="method">
+      <li><strong>Fill price.</strong> From CoinGecko wallet trades: on a buy it is the price of the token received; on a sell it is the price of the token sold.</li>
+      <li><strong>Market price.</strong> From the same pool's minute OHLCV candles: the close price, linearly interpolated to the swap's exact timestamp. Swaps outside the candle range use the nearest candle and are flagged.</li>
+      <li><strong>Slippage.</strong> Buy: (fill − market) / market. Sell: (market − fill) / market. Positive always means a cost to you.</li>
+      <li><strong>Hidden cost.</strong> Volume × slippage, summed across priced swaps. The grade uses the volume-weighted average slippage: A ≤ 10 bps, B ≤ 25, C ≤ 50, D ≤ 100, F &gt; 100.</li>
+      <li><strong>Cap simulator.</strong> Recomputes each priced swap's cost with its slippage capped at your chosen bps (market-beating fills keep their saving), then totals the result. It is a what-if, not a promise.</li>
+    </ol>
+    <h3>Honest limitations</h3>
+    <ul>
+      <li>Minute candles are an approximation: the market can move inside a minute, and interpolation is not the exact price at the second of the swap.</li>
+      <li>Swaps with no OHLCV for their pool are listed as unpriced and excluded from totals, never guessed.</li>
+      <li>CoinGecko trade pages are bounded (100 wallet trades, 300 pool trades per call); this report covers the sampled window only.</li>
+      <li>This is an execution report, not trading advice, and it never predicts prices.</li>
+    </ul>
+    <p class="note">Market data: CoinGecko API. Trade and price data shown here is CoinGecko data; see <a href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer">coingecko.com/en/api</a> for attribution. Solana addresses and transactions link to the public Solana explorer.</p>
+  </section>
+</main>
+
+<footer class="wrap foot">
+  <p><strong>SlipTrace</strong> — CoinGecko × Superteam Long Tail hackathon, Trading &amp; Financial Markets track. Built 2026-12-05/06. No mainnet transactions, no signing, no funds.</p>
+</footer>
+
+<script>
+window.SLIPTRACE_SAMPLE = null;
+</script>
+<script type="module" src="./main.js"></script>
+</body>
+</html>
