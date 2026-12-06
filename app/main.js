@@ -7,12 +7,15 @@
 // only reads the public address.
 import {
   buildReport,
+  buildReceiptText,
   candlesByPoolFromLists,
   cappedSavings,
+  compareReports,
   extractOhlcvList,
   formatBps,
   formatUsd,
   mapGeckoTerminalTrades,
+  poolWarningLine,
   topPoolsFromTokenResponse,
 } from "../packages/core/src/index.js";
 
@@ -61,6 +64,23 @@ const els = {
   sizeCards: $("#size-cards"),
   bestBody: document.querySelector("#best-table tbody"),
   worstBody: document.querySelector("#worst-table tbody"),
+  poolWatchList: $("#pool-watch-list"),
+  poolWatchNote: $("#pool-watch-note"),
+  poolHealthList: $("#pool-health-list"),
+  poolHealthNote: $("#pool-health-note"),
+  bestHourList: $("#best-hour-list"),
+  bestHourNote: $("#best-hour-note"),
+  receiptRows: $("#receipt-rows"),
+  copyReceipt: $("#copy-receipt"),
+  receiptStatus: $("#receipt-status"),
+  compareFile: $("#compare-file"),
+  compareStatus: $("#compare-status"),
+  compareResult: $("#compare-result"),
+  compareVerdict: $("#compare-verdict"),
+  compareHeadA: $("#compare-head-a"),
+  compareHeadB: $("#compare-head-b"),
+  compareBody: document.querySelector("#compare-table tbody"),
+  clearCompare: $("#clear-compare"),
   tradesBody: document.querySelector("#trades-table tbody"),
   unpricedNote: $("#unpriced-note"),
   shareText: $("#share-text"),
@@ -150,7 +170,7 @@ function renderStats(report) {
   }
 }
 
-function barRow(label, sub, valueText, fraction, saved) {
+function barRow(label, sub, valueText, fraction, saved, fillClass = "") {
   const row = document.createElement("div");
   row.className = "bar-row";
   const labelEl = document.createElement("div");
@@ -163,7 +183,7 @@ function barRow(label, sub, valueText, fraction, saved) {
   const track = document.createElement("div");
   track.className = "bar-track";
   const fill = document.createElement("div");
-  fill.className = `bar-fill${saved ? " saved" : ""}`;
+  fill.className = `bar-fill${saved ? " saved" : ""}${fillClass ? ` ${fillClass}` : ""}`;
   fill.style.width = `${Math.max(0, Math.min(100, fraction * 100)).toFixed(1)}%`;
   track.append(fill);
   const valueEl = document.createElement("div");
@@ -254,6 +274,270 @@ function renderTrades() {
     els.tradesBody.append(row);
   }
 }
+
+// Pools to watch: worst first, flagged pools in red with a plain-language
+// warning. When nothing crosses the line, say so — never invent a warning.
+function renderPoolWatch(report) {
+  const pools = report.poolBreakdown || [];
+  els.poolWatchList.innerHTML = "";
+  if (pools.length === 0) {
+    setText(els.poolWatchNote, "No pools in this report.");
+    return;
+  }
+  const maxCost = Math.max(0, ...pools.map((p) => Math.abs(p.totalHiddenCostUsd)));
+  for (const pool of pools) {
+    const wrap = document.createElement("div");
+    wrap.className = pool.warning ? "warn-card" : "pool-row";
+    if (pool.warning) {
+      const title = document.createElement("p");
+      title.className = "warn-title";
+      title.textContent = `⚠ Pool ${short(pool.poolAddress)} (${pool.dex}) — flagged`;
+      wrap.append(title);
+    }
+    wrap.append(
+      barRow(
+        `${short(pool.poolAddress)} · ${pool.dex}`,
+        `${pool.tradeCount} swap${pool.tradeCount === 1 ? "" : "s"} · ${formatUsd(pool.totalVolumeUsd)} volume · ${formatBps(pool.weightedSlippageBps)}`,
+        formatUsd(pool.totalHiddenCostUsd),
+        maxCost > 0 ? Math.abs(pool.totalHiddenCostUsd) / maxCost : 0,
+        pool.totalHiddenCostUsd < 0,
+      ),
+    );
+    if (pool.warning) {
+      const line = document.createElement("p");
+      line.className = "warn-line";
+      line.textContent = poolWarningLine(pool);
+      wrap.append(line);
+    }
+    els.poolWatchList.append(wrap);
+  }
+  const flagged = pools.filter((p) => p.warning).length;
+  setText(
+    els.poolWatchNote,
+    flagged > 0
+      ? `${flagged} pool${flagged === 1 ? "" : "s"} crossed the warning line in this report.`
+      : "No pool crossed the warning line in this report.",
+  );
+}
+
+// Pool health: one 0-100 score per pool from its own fills. The bar is
+// green/amber/red by band; a pool with nothing priced gets no score.
+function renderPoolHealth(report) {
+  const pools = report.poolHealth || [];
+  els.poolHealthList.innerHTML = "";
+  if (pools.length === 0) {
+    setText(els.poolHealthNote, "No pools in this report.");
+    return;
+  }
+  for (const pool of pools) {
+    if (pool.score === null) {
+      const p = document.createElement("p");
+      p.className = "note";
+      p.textContent = `Pool ${short(pool.poolAddress)} (${pool.dex}) — No score — nothing priced.`;
+      els.poolHealthList.append(p);
+      continue;
+    }
+    const bandClass = pool.band === "Healthy" ? "healthy" : pool.band === "Watch" ? "watch" : "risky";
+    const row = barRow(
+      `${short(pool.poolAddress)} · ${pool.dex}`,
+      `${pool.tradeCount} swap${pool.tradeCount === 1 ? "" : "s"} · ${formatUsd(pool.totalVolumeUsd)} volume · ${formatBps(pool.weightedSlippageBps)}${pool.unpricedCount > 0 ? ` · ${pool.unpricedCount} unpriced` : ""}`,
+      `${pool.score.toFixed(1)} · ${pool.band}`,
+      pool.score / 100,
+      false,
+      bandClass,
+    );
+    row.querySelector(".bar-value").classList.add(`health-${bandClass}`);
+    els.poolHealthList.append(row);
+  }
+  const risky = pools.filter((p) => p.band === "Risky").length;
+  setText(
+    els.poolHealthNote,
+    risky > 0
+      ? `${risky} pool${risky === 1 ? "" : "s"} in this report score${risky === 1 ? "s" : ""} below 50 (Risky). Scores come only from each pool's own fills in this report.`
+      : "Every scored pool in this report is Healthy or Watch — none scored below 50.",
+  );
+}
+
+// Best time to trade: hourly bars plus the plain-language line. The
+// summary already handles too-small and single-hour reports.
+function renderBestTime(report) {
+  const summary = report.bestHour;
+  els.bestHourList.innerHTML = "";
+  if (!summary || summary.hours.length === 0) {
+    setText(els.bestHourNote, "No priced swaps to group by hour.");
+    return;
+  }
+  const maxVolume = Math.max(1, ...summary.hours.map((h) => h.totalVolumeUsd));
+  for (const hour of summary.hours) {
+    const isBest = summary.best && hour.hour === summary.best.hour;
+    const isWorst = summary.worst && hour.hour === summary.worst.hour;
+    els.bestHourList.append(
+      barRow(
+        `${String(hour.hour).padStart(2, "0")}:00 UTC${isBest && summary.status === "ok" ? " · cheapest" : ""}${isWorst && summary.status === "ok" ? " · priciest" : ""}`,
+        `${hour.tradeCount} swap${hour.tradeCount === 1 ? "" : "s"} · ${formatUsd(hour.totalVolumeUsd)} volume`,
+        formatBps(hour.weightedSlippageBps),
+        hour.totalVolumeUsd / maxVolume,
+        hour.weightedSlippageBps < 0,
+      ),
+    );
+  }
+  setText(els.bestHourNote, summary.line);
+}
+
+// Execution receipt: a card of the report's own numbers, plus a copy
+// button. The text is built by core so the card and the copied text
+// can never disagree.
+let currentReceiptText = "";
+
+function renderReceipt(report, label) {
+  currentReceiptText = buildReceiptText(report, label);
+  const times = (report.trades || [])
+    .map((t) => t.timestampMs)
+    .filter((t) => Number.isFinite(t));
+  const windowText =
+    times.length > 0
+      ? `${new Date(Math.min(...times)).toISOString().slice(0, 19)}Z to ${new Date(Math.max(...times)).toISOString().slice(0, 19)}Z`
+      : "—";
+  const worst = report.worstFills?.[0] || null;
+  const rows = [
+    ["Checked", label || report.wallet],
+    ["Swaps", `${report.pricedCount} priced of ${report.tradeCount}`],
+    ["Total volume", formatUsd(report.totalVolumeUsd)],
+    ["Total hidden cost", formatUsd(report.totalHiddenCostUsd)],
+    ["Weighted slippage", formatBps(report.weightedSlippageBps)],
+    ["Grade", report.grade ?? "—"],
+    ["Worst fill", worst ? `${formatBps(worst.slippageBps)} (${formatUsd(worst.hiddenCostUsd)})` : "—"],
+    ["Report window", windowText],
+  ];
+  els.receiptRows.innerHTML = "";
+  for (const [name, value] of rows) {
+    const div = document.createElement("div");
+    div.className = "receipt-row";
+    const nameEl = document.createElement("span");
+    nameEl.textContent = name;
+    const valueEl = document.createElement("strong");
+    valueEl.textContent = value;
+    div.append(nameEl, valueEl);
+    els.receiptRows.append(div);
+  }
+  setText(els.receiptStatus, "");
+}
+
+els.copyReceipt.addEventListener("click", async () => {
+  if (!currentReceiptText) {
+    setText(els.receiptStatus, "Load a report first — there is no receipt to copy yet.");
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(currentReceiptText);
+    setText(els.receiptStatus, "Receipt copied to clipboard.");
+  } catch {
+    // Clipboard API unavailable (some in-app browsers): fall back to a
+    // selectable textarea so the user can still copy by hand.
+    const ta = document.createElement("textarea");
+    ta.value = currentReceiptText;
+    ta.readOnly = true;
+    document.body.append(ta);
+    ta.select();
+    try {
+      document.execCommand("copy");
+      setText(els.receiptStatus, "Receipt selected — copy it with your keyboard (clipboard access was blocked).");
+    } catch {
+      setText(els.receiptStatus, "Clipboard access was blocked — select the receipt above and copy it by hand.");
+    }
+    ta.remove();
+  }
+});
+
+// Wallet compare: this report is Wallet A; a second captured sample is
+// Wallet B. Lower weighted slippage wins; the better cell in each row is
+// highlighted. Loading a new report clears the comparison.
+let compareResult = null;
+
+function resetCompare() {
+  compareResult = null;
+  if (els.compareFile) els.compareFile.value = "";
+  if (els.clearCompare) els.clearCompare.hidden = true;
+  if (els.compareResult) els.compareResult.hidden = true;
+  if (els.compareBody) els.compareBody.innerHTML = "";
+  if (els.compareStatus) {
+    setText(
+      els.compareStatus,
+      "No second wallet loaded yet — the comparison appears here once you load one.",
+    );
+  }
+}
+
+function renderCompare() {
+  if (!compareResult) return;
+  const { a, b, better, verdict } = compareResult;
+  setText(els.compareHeadA, `Wallet A · ${short(a.wallet)}`);
+  setText(els.compareHeadB, `Wallet B · ${short(b.wallet)}`);
+  setText(els.compareVerdict, verdict);
+  const lowerBetter = (x, y) => (x === null || y === null ? null : x < y ? "A" : y < x ? "B" : null);
+  const rows = [
+    ["Wallet", short(a.wallet), short(b.wallet), null],
+    ["Grade", a.grade ?? "—", b.grade ?? "—", null],
+    ["Swaps priced", `${a.pricedCount} of ${a.tradeCount}`, `${b.pricedCount} of ${b.tradeCount}`, null],
+    ["Total volume", formatUsd(a.totalVolumeUsd), formatUsd(b.totalVolumeUsd), null],
+    ["Hidden cost", formatUsd(a.totalHiddenCostUsd), formatUsd(b.totalHiddenCostUsd), lowerBetter(a.totalHiddenCostUsd, b.totalHiddenCostUsd)],
+    ["Weighted slippage", formatBps(a.weightedSlippageBps), formatBps(b.weightedSlippageBps), lowerBetter(a.weightedSlippageBps, b.weightedSlippageBps)],
+    ["Worst fill", formatBps(a.worstSlippageBps), formatBps(b.worstSlippageBps), lowerBetter(a.worstSlippageBps, b.worstSlippageBps)],
+  ];
+  els.compareBody.innerHTML = "";
+  for (const [label, valueA, valueB, best] of rows) {
+    const tr = document.createElement("tr");
+    const labelTd = document.createElement("td");
+    labelTd.textContent = label;
+    const tdA = document.createElement("td");
+    tdA.textContent = valueA;
+    if (best === "A") tdA.className = "better";
+    const tdB = document.createElement("td");
+    tdB.textContent = valueB;
+    if (best === "B") tdB.className = "better";
+    tr.append(labelTd, tdA, tdB);
+    els.compareBody.append(tr);
+  }
+  els.compareResult.hidden = false;
+  els.clearCompare.hidden = false;
+  setText(els.compareStatus, `Compared ${short(a.wallet)} (A) with ${short(b.wallet)} (B).`);
+}
+
+els.compareFile.addEventListener("change", async () => {
+  const file = els.compareFile.files?.[0];
+  if (!file) return;
+  if (!currentReport) {
+    setText(els.compareStatus, "Load a report first — the comparison needs a Wallet A.");
+    els.compareFile.value = "";
+    return;
+  }
+  try {
+    const sample = JSON.parse(await file.text());
+    if (!sample.wallet || !Array.isArray(sample.trades) || !sample.ohlcv_minute_by_pool) {
+      throw new Error("file is not a SlipTrace sample (needs wallet, trades, ohlcv_minute_by_pool)");
+    }
+    if (sample.wallet === currentReport.wallet) {
+      setText(
+        els.compareStatus,
+        `That file is the same wallet (${short(sample.wallet)}) as the report above — load a different wallet to compare.`,
+      );
+      return;
+    }
+    const otherReport = buildReport({
+      wallet: sample.wallet,
+      trades: sample.trades,
+      candlesByPool: sample.ohlcv_minute_by_pool,
+    });
+    compareResult = compareReports(currentReport, otherReport);
+    renderCompare();
+  } catch (error) {
+    setText(els.compareStatus, `Could not compare that file: ${error.message}`);
+  } finally {
+    els.compareFile.value = "";
+  }
+});
+
+els.clearCompare.addEventListener("click", resetCompare);
 
 function renderDistribution(report) {
   els.distList.innerHTML = "";
@@ -430,6 +714,11 @@ function renderReport(sample, options = {}) {
   renderSide(report);
   renderDistribution(report);
   renderSize(report);
+  renderPoolWatch(report);
+  renderPoolHealth(report);
+  renderBestTime(report);
+  renderReceipt(report, label);
+  resetCompare();
 
   els.bestBody.innerHTML = "";
   for (const t of report.bestFills) {

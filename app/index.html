@@ -192,7 +192,62 @@
       </table>
     </div>
 
-    <p class="eyebrow">09 — EVERY PRICED SWAP</p>
+    <p class="eyebrow">09 — POOLS TO WATCH</p>
+    <h3>Pools that cost you the most</h3>
+    <p class="note">Same priced swaps, grouped by pool, worst first. A pool is flagged when its weighted slippage is over 50 bps, or when it alone accounts for more than half of this report's hidden cost.</p>
+    <div id="pool-watch-list"></div>
+    <p class="note" id="pool-watch-note"></p>
+
+    <p class="eyebrow">10 — POOL HEALTH</p>
+    <h3>How healthy is each pool?</h3>
+    <p class="note" id="pool-health-formula">Score = 100 − slippage in bps (capped at 90) − 5 × unpriced swaps in the pool. Bands: 80+ Healthy, 50–79 Watch, below 50 Risky. A pool with no priced swaps gets no score.</p>
+    <div id="pool-health-list"></div>
+    <p class="note" id="pool-health-note"></p>
+
+    <p class="eyebrow">11 — BEST TIME TO TRADE</p>
+    <h3>When were fills cheapest?</h3>
+    <p class="note">Same priced swaps, grouped by the UTC hour they happened. Cheapest means the lowest weighted slippage that hour. This only describes what happened in this report — it never predicts a future price or a best time.</p>
+    <div class="bars" id="best-hour-list"></div>
+    <p class="note" id="best-hour-note"></p>
+
+    <p class="eyebrow">12 — COMPARE WALLETS</p>
+    <h3>Which wallet executed better?</h3>
+    <p class="note">This report is Wallet A. Load a second captured sample JSON (same format: wallet, trades, ohlcv_minute_by_pool) to compare it side by side. Lower weighted slippage wins — the better number in each row is highlighted.</p>
+    <div class="row">
+      <label class="file-button button" for="compare-file">Compare with another wallet</label>
+      <input id="compare-file" type="file" accept="application/json,.json" hidden>
+      <button id="clear-compare" class="button" type="button" hidden>Clear comparison</button>
+    </div>
+    <p class="note" id="compare-status">No second wallet loaded yet — the comparison appears here once you load one.</p>
+    <div id="compare-result" hidden>
+      <p class="verdict" id="compare-verdict"></p>
+      <div class="table-wrap">
+        <table id="compare-table">
+          <thead><tr><th></th><th id="compare-head-a">Wallet A</th><th id="compare-head-b">Wallet B</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+
+    <p class="eyebrow">13 — EXECUTION RECEIPT</p>
+    <h3>Your receipt, ready to share</h3>
+    <p class="note">Every number below is from this report — nothing added, nothing guessed. Copy it as plain text to paste anywhere.</p>
+    <div class="receipt-card" id="receipt-card">
+      <div class="receipt-head">
+        <svg class="receipt-logo" aria-hidden="true"><use href="#st-logo-symbol"/></svg>
+        <div>
+          <p class="receipt-title">SlipTrace — execution receipt</p>
+          <p class="receipt-sub">Solana execution-quality report · Data: CoinGecko API</p>
+        </div>
+      </div>
+      <div id="receipt-rows"></div>
+    </div>
+    <div class="row">
+      <button id="copy-receipt" class="button primary" type="button">Copy receipt text</button>
+    </div>
+    <p class="note" id="receipt-status"></p>
+
+    <p class="eyebrow">14 — EVERY PRICED SWAP</p>
     <h3>The full receipt</h3>
     <div class="row filters">
       <label class="inline-label" for="side-filter">Side</label>
@@ -217,7 +272,7 @@
     </div>
     <p class="note" id="unpriced-note"></p>
 
-    <p class="eyebrow">10 — TAKE IT WITH YOU</p>
+    <p class="eyebrow">15 — TAKE IT WITH YOU</p>
     <h3>Share &amp; export</h3>
     <label for="share-text">Share summary</label>
     <textarea id="share-text" rows="4" readonly></textarea>

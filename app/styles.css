@@ -107,6 +107,34 @@ code { background: #eef3d8; padding: 1px 5px; border-radius: 5px; font-size: 0.8
 .size-card.worst { border-color: var(--red); }
 .size-card.worst strong { color: var(--red); }
 
+/* Pools to watch: flagged pools get a red card, the rest plain bar rows. */
+.warn-card { border: 1.5px solid var(--red); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; background: #fdf3f3; }
+.warn-card .warn-title { font-family: var(--mono); font-weight: 800; color: var(--red); }
+.warn-card p { margin: 4px 0; }
+.warn-line { color: var(--red); font-weight: 600; }
+.pool-row { margin-bottom: 10px; }
+
+/* Wallet compare: the better number in a row is highlighted lime. */
+td.better { background: #e9ff8a; font-weight: 700; }
+
+/* Execution receipt: a bordered card that looks like a receipt. */
+.receipt-card { border: 2px dashed var(--navy); border-radius: 12px; padding: 16px; margin: 12px 0; background: #fff; }
+.receipt-head { display: flex; gap: 12px; align-items: center; border-bottom: 1px dashed var(--line); padding-bottom: 10px; margin-bottom: 10px; }
+.receipt-logo { width: 44px; height: 44px; flex-shrink: 0; }
+.receipt-title { font-weight: 800; margin: 0; }
+.receipt-sub { color: var(--muted); font-size: 0.85rem; margin: 2px 0 0; }
+.receipt-row { display: flex; justify-content: space-between; gap: 12px; font-family: var(--mono); font-size: 0.9rem; padding: 4px 0; }
+.receipt-row span:first-child { color: var(--muted); }
+.receipt-row strong { text-align: right; }
+
+/* Pool health: score bar is green when healthy, amber on watch, red when risky. */
+.bar-fill.healthy { background: var(--lime-dark); }
+.bar-fill.watch { background: #d99a00; }
+.bar-fill.risky { background: var(--red); }
+.health-healthy { color: var(--lime-dark); font-weight: 800; }
+.health-watch { color: #9a6d00; font-weight: 800; }
+.health-risky { color: var(--red); font-weight: 800; }
+
 .table-wrap { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
 th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; font-family: var(--mono); }

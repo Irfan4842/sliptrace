@@ -88,6 +88,16 @@ retry-after note when GeckoTerminal sends one).
   Costs are coloured red, savings green.
 - **Share & export.** A copyable one-paragraph share summary, plus the full
   report as JSON and every swap as CSV, generated from the rendered report.
+- **Pools to watch (2026-12-06).** Priced swaps grouped by pool, worst first.
+  A pool is flagged red when its weighted slippage is over 50 bps or it
+  alone accounts for more than half the report's hidden cost. On the sample
+  the `byreal` pool (1 swap, 50.46 bps, $20.91) is flagged on both counts.
+  When no pool crosses the line, the page says so — no warning is invented.
+- **Wallet compare (2026-12-06).** Load a second captured sample JSON and
+  the two wallets are compared side by side (grade, swaps, volume, hidden
+  cost, weighted slippage, worst fill), the better number per row
+  highlighted, and a verdict naming which wallet executed better and by how
+  many bps. Comparing a wallet with itself is refused plainly.
 - **New visual identity.** Solid ink-navy hero with a lime accent, monospace
   tabular numbers, numbered report sections, mobile-first layout. No purple
   gradients, no glowing orbs, no robot imagery.

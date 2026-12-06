@@ -134,3 +134,36 @@ passed through a shell); its fetch/OHLCV logic mirrors
 - **Design reference:** arcxp.xyz opened 2026-12-06 — lessons taken
   only: clean hero, one clear CTA, wallet-first flow, trust line.
   No content or brand copied.
+
+## 2026-12-06 — Wallet compare + worst-pool warning (local, no deploy)
+
+- `npm test`: **37 passed, 0 failed** (29 existing + 7 new in
+  `packages/core/test/compare.test.js` + 1 new UI regression test).
+- Bundled sample totals unchanged: 10 swaps, $5,592.30 volume, $20.50
+  hidden cost, 36.66 bps, grade C.
+- Worst-pool warning on the bundled sample: the `byreal` pool
+  (`23XoPQqG…`, 1 swap) — 50.46 bps weighted slippage, $20.91 hidden
+  cost — is flagged on BOTH counts (over the 50 bps line, and 102% of
+  the report total). All other 8 pools are unflagged. Verified in the
+  built preview's DOM: "1 pool crossed the warning line in this report"
+  and the byreal warning line render.
+- Wallet compare: verified by tests only (synthetic reports) — a
+  100 bps wallet beats a 1000 bps wallet by 900.00 bps; equal slippage
+  is a tie; an unpriced wallet gets no winner; same-wallet comparison
+  is refused. The preview's compare section shows the instruction and
+  no fake comparison until a second sample file is loaded.
+- Scroll still clean: `node scripts/verify-scroll.mjs` PASS (0
+  scrollIntoView calls on load, grade C renders).
+- Not done here: no deploy, no live wallet fetch from the browser,
+  no push to GitHub.
+
+## 2026-12-06 — three new features (commit 21ec032)
+- Execution receipt card (section 13), best time to trade (section 11),
+  pool health score (section 10). Tests 47/47 pass; scroll check PASS
+  (0 scrollIntoView on load, grade C). Bundled sample totals unchanged:
+  10 swaps, $5,592.30, $20.50, 36.66 bps, grade C.
+- Best hour on the bundled sample: single-hour — all 10 swaps around
+  20:00 UTC, so no time pattern is claimed.
+- Pool health on the bundled sample: byreal 49.5 Risky (50.46 bps);
+  all other pools 96.6-100 Healthy. Formula in the UI:
+  score = 100 − slippage bps (capped 90) − 5 × unpriced swaps.

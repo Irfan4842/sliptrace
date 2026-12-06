@@ -247,7 +247,7 @@ export function buildReport({ wallet, trades, candlesByPool }) {
   const worst = [...priced].sort((a, b) => b.slippageBps - a.slippageBps).slice(0, 5);
   const best = [...priced].sort((a, b) => a.slippageBps - b.slippageBps).slice(0, 3);
 
-  return {
+  const report = {
     wallet,
     tradeCount: analyzed.length,
     pricedCount: priced.length,
@@ -268,7 +268,13 @@ export function buildReport({ wallet, trades, candlesByPool }) {
     cappedSavings10: cappedSavings(priced, 10),
     cappedSavings25: cappedSavings(priced, 25),
     sizeInsight: sizeInsight(priced),
+    poolBreakdown: poolBreakdown(priced, totalHiddenCostUsd),
+    hourlyBreakdown: hourlyBreakdown(priced),
+    bestHour: bestHourSummary(priced),
   };
+  // Pool health needs the finished report (its trades + poolBreakdown).
+  report.poolHealth = poolHealthScores(report);
+  return report;
 }
 
 // Counts of priced trades in slippage buckets. "Beat market" is slippage
@@ -344,6 +350,321 @@ export function costByDex(pricedTrades) {
         entry.totalVolumeUsd > 0 ? (entry.totalHiddenCostUsd / entry.totalVolumeUsd) * 10000 : null,
     }))
     .sort((a, b) => b.totalHiddenCostUsd - a.totalHiddenCostUsd);
+}
+
+// ---- Worst-pool warning ----
+// A pool is flagged when its volume-weighted slippage is above 50 bps,
+// or when its hidden cost alone is more than half the report's total
+// hidden cost. Either condition means the pool deserves a second look
+// before the trader uses it again. Sorted worst first (highest weighted
+// slippage, then highest hidden cost).
+export const POOL_WARNING_SLIPPAGE_BPS = 50;
+
+export function poolBreakdown(pricedTrades, totalHiddenCostUsd) {
+  if (!Array.isArray(pricedTrades)) throw new Error("pricedTrades must be an array");
+  const total = Number.isFinite(totalHiddenCostUsd) ? totalHiddenCostUsd : 0;
+  const groups = new Map();
+  for (const trade of pricedTrades) {
+    if (trade.status === "no-market-price" || !Number.isFinite(trade.slippageBps)) continue;
+    const pool = typeof trade.poolAddress === "string" && trade.poolAddress.length > 0
+      ? trade.poolAddress
+      : "unknown";
+    const entry = groups.get(pool) || {
+      poolAddress: pool,
+      dex: "unknown",
+      tradeCount: 0,
+      totalVolumeUsd: 0,
+      totalHiddenCostUsd: 0,
+      worstSlippageBps: null,
+    };
+    if (typeof trade.poolDex === "string" && trade.poolDex.length > 0) entry.dex = trade.poolDex;
+    entry.tradeCount += 1;
+    entry.totalVolumeUsd += trade.volumeUsd;
+    entry.totalHiddenCostUsd += trade.hiddenCostUsd;
+    entry.worstSlippageBps =
+      entry.worstSlippageBps === null
+        ? trade.slippageBps
+        : Math.max(entry.worstSlippageBps, trade.slippageBps);
+    groups.set(pool, entry);
+  }
+  return [...groups.values()]
+    .map((entry) => {
+      const weightedSlippageBps =
+        entry.totalVolumeUsd > 0
+          ? (entry.totalHiddenCostUsd / entry.totalVolumeUsd) * 10000
+          : null;
+      const overSlippage =
+        weightedSlippageBps !== null && weightedSlippageBps > POOL_WARNING_SLIPPAGE_BPS;
+      const overCostShare =
+        total > 0 && entry.totalHiddenCostUsd > total / 2;
+      const reasons = [];
+      if (overSlippage) reasons.push("slippage");
+      if (overCostShare) reasons.push("cost-share");
+      return {
+        ...entry,
+        weightedSlippageBps,
+        costShare: total > 0 ? entry.totalHiddenCostUsd / total : null,
+        warning: reasons.length > 0,
+        warningReasons: reasons,
+      };
+    })
+    .sort(
+      (a, b) =>
+        (b.weightedSlippageBps ?? -Infinity) - (a.weightedSlippageBps ?? -Infinity) ||
+        b.totalHiddenCostUsd - a.totalHiddenCostUsd,
+    );
+}
+
+// Plain-language warning for one flagged pool. Never invented: it only
+// restates the pool's own numbers against the warning line.
+export function poolWarningLine(pool) {
+  if (!pool || !pool.warning) return null;
+  const parts = [];
+  if (pool.warningReasons.includes("slippage")) {
+    parts.push(
+      `swaps here averaged ${formatBps(pool.weightedSlippageBps)} — over the ${POOL_WARNING_SLIPPAGE_BPS} bps warning line`,
+    );
+  }
+  if (pool.warningReasons.includes("cost-share")) {
+    parts.push(
+      `this one pool accounts for ${((pool.costShare ?? 0) * 100).toFixed(0)}% of the report's hidden cost`,
+    );
+  }
+  return `Watch this pool before trading it again: ${parts.join(", ")}.`;
+}
+
+// ---- Best time to trade ----
+// Group priced swaps by UTC hour of day (0-23). Each hour carries its
+// swap count, volume, hidden cost and volume-weighted slippage, so the
+// best/worst hour is a fact about this report — never a prediction.
+export function hourlyBreakdown(pricedTrades) {
+  if (!Array.isArray(pricedTrades)) throw new Error("pricedTrades must be an array");
+  const groups = new Map();
+  for (const trade of pricedTrades) {
+    if (trade.status === "no-market-price" || !Number.isFinite(trade.slippageBps)) continue;
+    const hour = new Date(trade.timestampMs).getUTCHours();
+    const entry = groups.get(hour) || {
+      hour,
+      tradeCount: 0,
+      totalVolumeUsd: 0,
+      totalHiddenCostUsd: 0,
+    };
+    entry.tradeCount += 1;
+    entry.totalVolumeUsd += trade.volumeUsd;
+    entry.totalHiddenCostUsd += trade.hiddenCostUsd;
+    groups.set(hour, entry);
+  }
+  return [...groups.values()]
+    .map((entry) => ({
+      ...entry,
+      weightedSlippageBps:
+        entry.totalVolumeUsd > 0
+          ? (entry.totalHiddenCostUsd / entry.totalVolumeUsd) * 10000
+          : null,
+    }))
+    .sort((a, b) => a.hour - b.hour);
+}
+
+function hourLabel(hour) {
+  return `${String(hour).padStart(2, "0")}:00 UTC`;
+}
+
+// Summarise the hourly pattern. Statuses:
+//   "too-small"  — fewer than 3 priced swaps, no pattern can be claimed.
+//   "single-hour" — all priced swaps fall in one hour, so there is
+//     nothing to compare against.
+//   "ok" — best (lowest weighted slippage) and worst hours are named.
+export function bestHourSummary(pricedTrades) {
+  if (!Array.isArray(pricedTrades)) throw new Error("pricedTrades must be an array");
+  const priced = pricedTrades.filter(
+    (t) => t.status !== "no-market-price" && Number.isFinite(t.slippageBps),
+  );
+  const hours = hourlyBreakdown(priced);
+  if (priced.length < 3) {
+    return {
+      status: "too-small",
+      hours,
+      best: null,
+      worst: null,
+      line: `Only ${priced.length} priced swap${priced.length === 1 ? "" : "s"} in this report — too small a sample to say anything about the time of day.`,
+    };
+  }
+  if (hours.length < 2) {
+    return {
+      status: "single-hour",
+      hours,
+      best: hours[0] ?? null,
+      worst: hours[0] ?? null,
+      line: `All ${priced.length} priced swaps happened around ${hourLabel(hours[0].hour)} in this report, so there is no other hour to compare it with — no time pattern can be claimed.`,
+    };
+  }
+  const best = [...hours].sort((a, b) => a.weightedSlippageBps - b.weightedSlippageBps)[0];
+  const worst = [...hours].sort((a, b) => b.weightedSlippageBps - a.weightedSlippageBps)[0];
+  return {
+    status: "ok",
+    hours,
+    best,
+    worst,
+    line:
+      `Fills were cheapest around ${hourLabel(best.hour)} in this report ` +
+      `(${formatBps(best.weightedSlippageBps)} over ${best.tradeCount} swap${best.tradeCount === 1 ? "" : "s"}), ` +
+      `and most expensive around ${hourLabel(worst.hour)} (${formatBps(worst.weightedSlippageBps)}). ` +
+      `That is only what happened in this report — it does not mean those hours will always be best or worst.`,
+  };
+}
+
+// ---- Pool health score ----
+// One 0-100 score per pool, computed only from that pool's own fills in
+// this report. Formula (shown in the UI, one line):
+//   score = 100 − min(max(weighted slippage in bps, 0), 90) − 5 × unpriced swaps
+// Fills that beat the market (negative slippage) cost nothing; the
+// slippage deduction is capped at 90 so one terrible pool cannot go
+// below 10 on slippage alone, and unpriced swaps cost 5 points each
+// because an unpriced pool cannot be judged. Bands: 80+ Healthy,
+// 50-79 Watch, below 50 Risky. A pool with no priced swaps gets no
+// score at all — "No score — nothing priced" — never a guessed number.
+export const POOL_HEALTH_FORMULA =
+  "Score = 100 − slippage in bps (capped at 90) − 5 × unpriced swaps in the pool.";
+
+export function poolHealthBand(score) {
+  if (score === null || score === undefined || !Number.isFinite(score)) return null;
+  if (score >= 80) return "Healthy";
+  if (score >= 50) return "Watch";
+  return "Risky";
+}
+
+export function poolHealthScores(report) {
+  if (!report || typeof report !== "object") throw new Error("report is required");
+  const unpricedByPool = new Map();
+  for (const trade of report.trades || []) {
+    if (trade.status === "ok") continue;
+    const pool =
+      typeof trade.poolAddress === "string" && trade.poolAddress.length > 0
+        ? trade.poolAddress
+        : "unknown";
+    unpricedByPool.set(pool, (unpricedByPool.get(pool) || 0) + 1);
+  }
+  const pools = new Map();
+  for (const entry of report.poolBreakdown || []) {
+    pools.set(entry.poolAddress, {
+      poolAddress: entry.poolAddress,
+      dex: entry.dex,
+      tradeCount: entry.tradeCount,
+      pricedCount: entry.tradeCount,
+      unpricedCount: unpricedByPool.get(entry.poolAddress) || 0,
+      totalVolumeUsd: entry.totalVolumeUsd,
+      totalHiddenCostUsd: entry.totalHiddenCostUsd,
+      weightedSlippageBps: entry.weightedSlippageBps,
+    });
+  }
+  // Pools that only appear in unpriced trades have no priced fills.
+  for (const [pool, count] of unpricedByPool) {
+    if (!pools.has(pool)) {
+      pools.set(pool, {
+        poolAddress: pool,
+        dex: "unknown",
+        tradeCount: count,
+        pricedCount: 0,
+        unpricedCount: count,
+        totalVolumeUsd: 0,
+        totalHiddenCostUsd: 0,
+        weightedSlippageBps: null,
+      });
+    }
+  }
+  return [...pools.values()]
+    .map((entry) => {
+      if (entry.pricedCount === 0 || entry.weightedSlippageBps === null) {
+        return { ...entry, score: null, band: null };
+      }
+      const slippageDeduction = Math.min(Math.max(entry.weightedSlippageBps, 0), 90);
+      const score = Math.round(
+        Math.max(0, Math.min(100, 100 - slippageDeduction - 5 * entry.unpricedCount)) * 10,
+      ) / 10;
+      return { ...entry, score, band: poolHealthBand(score) };
+    })
+    .sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
+}
+
+// ---- Execution receipt ----
+// Plain-text receipt for the current report only. Every line restates a
+// number already in the report; the window is the earliest to latest
+// trade in the report. The caller passes the display label (wallet, or
+// "pool …" / "token …" for live checks).
+export function buildReceiptText(report, label) {
+  if (!report || typeof report !== "object") throw new Error("report is required");
+  const times = (report.trades || [])
+    .map((t) => t.timestampMs)
+    .filter((t) => Number.isFinite(t));
+  const windowText =
+    times.length > 0
+      ? `${new Date(Math.min(...times)).toISOString().slice(0, 19)}Z to ${new Date(Math.max(...times)).toISOString().slice(0, 19)}Z`
+      : "—";
+  const worst = report.worstFills?.[0] || null;
+  return [
+    "SlipTrace — Solana execution-quality report",
+    label || `wallet ${report.wallet}`,
+    `Swaps: ${report.pricedCount} priced of ${report.tradeCount}`,
+    `Total volume: ${formatUsd(report.totalVolumeUsd)}`,
+    `Total hidden cost: ${formatUsd(report.totalHiddenCostUsd)}`,
+    `Weighted slippage: ${formatBps(report.weightedSlippageBps)}`,
+    `Grade: ${report.grade ?? "—"}`,
+    worst
+      ? `Worst fill: ${formatBps(worst.slippageBps)} (${formatUsd(worst.hiddenCostUsd)})`
+      : "Worst fill: —",
+    `Report window: ${windowText}`,
+    "Data: CoinGecko API. Not trading advice.",
+  ].join("\n");
+}
+
+// ---- Wallet compare ----
+// Compare two buildReport() outputs side by side. "Better" always means
+// lower volume-weighted slippage (cheaper execution). Throws when both
+// reports are for the same wallet — comparing a wallet with itself is
+// not a comparison.
+export function compareReports(reportA, reportB) {
+  if (!reportA || typeof reportA !== "object") throw new Error("first report is required");
+  if (!reportB || typeof reportB !== "object") throw new Error("second report is required");
+  if (reportA.wallet === reportB.wallet) {
+    throw new Error(
+      `Both reports are for the same wallet (${reportA.wallet}) — load a different wallet to compare.`,
+    );
+  }
+  const summarize = (report) => ({
+    wallet: report.wallet,
+    grade: report.grade ?? null,
+    tradeCount: report.tradeCount,
+    pricedCount: report.pricedCount,
+    totalVolumeUsd: report.totalVolumeUsd,
+    totalHiddenCostUsd: report.totalHiddenCostUsd,
+    weightedSlippageBps: report.weightedSlippageBps,
+    worstSlippageBps: report.worstFills?.[0]?.slippageBps ?? null,
+    worstHiddenCostUsd: report.worstFills?.[0]?.hiddenCostUsd ?? null,
+  });
+  const a = summarize(reportA);
+  const b = summarize(reportB);
+  let better = null;
+  let bpsDifference = null;
+  let verdict;
+  if (a.weightedSlippageBps === null || b.weightedSlippageBps === null) {
+    verdict =
+      "No winner can be named: at least one wallet has no priced swaps, so there is no weighted slippage to compare.";
+  } else {
+    bpsDifference = Math.abs(a.weightedSlippageBps - b.weightedSlippageBps);
+    if (a.weightedSlippageBps < b.weightedSlippageBps) better = "A";
+    else if (b.weightedSlippageBps < a.weightedSlippageBps) better = "B";
+    else better = "tie";
+    if (better === "tie") {
+      verdict = `Both wallets executed at the same weighted slippage (${formatBps(a.weightedSlippageBps)}).`;
+    } else {
+      const winner = better === "A" ? a : b;
+      const loser = better === "A" ? b : a;
+      verdict =
+        `Wallet ${winner.wallet.slice(0, 4)}…${winner.wallet.slice(-4)} executed better by ${bpsDifference.toFixed(2)} bps ` +
+        `(${formatBps(winner.weightedSlippageBps)} vs ${formatBps(loser.weightedSlippageBps)} weighted slippage).`;
+    }
+  }
+  return { a, b, better, bpsDifference, verdict };
 }
 
 // What the hidden cost would have been if every fill had been capped at
