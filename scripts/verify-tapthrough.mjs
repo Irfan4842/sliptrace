@@ -35,6 +35,7 @@ check("only Summary open on load", openOnLoad.length === 1 && openOnLoad[0].star
 
 // Tap each closed group open and verify its key control is visible/working.
 const groups = [
+  { summary: /What if you capped slippage/, ids: ["#cap-slider", "#cap-result", "#size-cards"] },
   { summary: /Fills/, ids: ["#dist-list", "#best-table", "#trades-table"] },
   { summary: /Pools/, ids: ["#dex-list", "#pool-watch-list", "#pool-health-list", "#best-hour-list"] },
   { summary: /Compare/, ids: ["#compare-file", "#receipt-rows", "#export-json"] },
@@ -59,16 +60,16 @@ await page.waitForTimeout(400);
 const howOpen = await page.evaluate(() => document.querySelector("#how-panel details").open);
 check("How-it-works details opens from topbar link", howOpen);
 
-// Cap simulator still works (Summary group, open by default — reopen it
-// if an earlier tap closed it).
-const summaryOpen = await page.evaluate(() => {
+// Cap simulator still works (in the closed "What if" group — open it
+// first; the tap loop above already did, but reopen if it was closed).
+const capGroupOpen = await page.evaluate(() => {
   const d = [...document.querySelectorAll("details.group")].find((x) =>
-    /Summary/.test(x.querySelector("summary").textContent),
+    /What if you capped slippage/.test(x.querySelector("summary").textContent),
   );
   return d ? d.open : false;
 });
-if (!summaryOpen) {
-  await page.locator("details.group > summary", { hasText: /Summary/ }).first().click();
+if (!capGroupOpen) {
+  await page.locator("details.group > summary", { hasText: /What if you capped slippage/ }).first().click();
   await page.waitForTimeout(150);
 }
 const capBefore = await page.locator("#cap-result").innerText();

@@ -598,7 +598,7 @@ export function buildReceiptText(report, label) {
     .filter((t) => Number.isFinite(t));
   const windowText =
     times.length > 0
-      ? `${new Date(Math.min(...times)).toISOString().slice(0, 19)}Z to ${new Date(Math.max(...times)).toISOString().slice(0, 19)}Z`
+      ? `${fmtShortDate(Math.min(...times))} to ${fmtShortDate(Math.max(...times))}`
       : "—";
   const worst = report.worstFills?.[0] || null;
   return [
@@ -821,6 +821,36 @@ export function gradeFor(weightedSlippageBps, pricedCount) {
   if (weightedSlippageBps <= 50) return "C";
   if (weightedSlippageBps <= 100) return "D";
   return "F";
+}
+
+// Short, human timestamps for the UI — never raw ISO with milliseconds.
+// "5 Dec 2026, 20:52 UTC" / "5 Dec 20:51" / "5 Dec 2026". All UTC, so the
+// same trade reads the same everywhere.
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+function shortDateParts(value) {
+  if (value === null || value === undefined || value === "") return null;
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return null;
+  const pad = (n) => String(n).padStart(2, "0");
+  return {
+    day: d.getUTCDate(),
+    mon: MONTHS[d.getUTCMonth()],
+    year: d.getUTCFullYear(),
+    hh: pad(d.getUTCHours()),
+    mm: pad(d.getUTCMinutes()),
+  };
+}
+export function fmtShortDate(value) {
+  const p = shortDateParts(value);
+  return p ? `${p.day} ${p.mon} ${p.year}, ${p.hh}:${p.mm} UTC` : "—";
+}
+export function fmtShortTime(value) {
+  const p = shortDateParts(value);
+  return p ? `${p.day} ${p.mon} ${p.hh}:${p.mm}` : "—";
+}
+export function fmtShortDay(value) {
+  const p = shortDateParts(value);
+  return p ? `${p.day} ${p.mon} ${p.year}` : "—";
 }
 
 export function formatUsd(value) {

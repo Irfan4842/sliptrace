@@ -12,6 +12,9 @@ import {
   cappedSavings,
   compareReports,
   extractOhlcvList,
+  fmtShortDate,
+  fmtShortDay,
+  fmtShortTime,
   formatBps,
   formatUsd,
   gradeMeaning,
@@ -105,7 +108,8 @@ function short(address) {
 }
 
 function fmtTime(iso) {
-  return new Date(iso).toISOString().replace("T", " ").slice(0, 19);
+  // Table cells: short, human time — "5 Dec 20:51", never raw ISO.
+  return fmtShortTime(iso);
 }
 
 function fmtPrice(value) {
@@ -404,7 +408,7 @@ function renderReceipt(report, label) {
     .filter((t) => Number.isFinite(t));
   const windowText =
     times.length > 0
-      ? `${new Date(Math.min(...times)).toISOString().slice(0, 19)}Z to ${new Date(Math.max(...times)).toISOString().slice(0, 19)}Z`
+      ? `${fmtShortDate(Math.min(...times))} to ${fmtShortDate(Math.max(...times))}`
       : "—";
   const worst = report.worstFills?.[0] || null;
   const rows = [
@@ -685,7 +689,7 @@ function renderReport(sample, options = {}) {
   if (sample.source === "live-geckoterminal" || sample.source === "live-server") {
     els.demoNote.hidden = true;
   } else {
-    const captured = (sample.captured_at_utc || "").slice(0, 10) || "2026-12-05";
+    const captured = sample.captured_at_utc ? fmtShortDay(sample.captured_at_utc) : "5 Dec 2026";
     setText(
       els.demoNote,
       `Demo sample loaded (wallet ${short(sample.wallet)}, captured ${captured}) — paste your own wallet above to check yours.`,
@@ -693,6 +697,9 @@ function renderReport(sample, options = {}) {
     els.demoNote.hidden = false;
   }
   const fetchedAt = sample.fetched_at_utc || sample.captured_at_utc;
+  const first = sample.trades[sample.trades.length - 1]?.block_timestamp;
+  const last = sample.trades[0]?.block_timestamp;
+  const windowText = first && last ? `${fmtShortDate(first)} to ${fmtShortDate(last)}` : "—";
   if (sample.source === "live-geckoterminal") {
     els.liveBadge.hidden = false;
     setText(
@@ -701,9 +708,7 @@ function renderReport(sample, options = {}) {
     );
     setText(
       els.reportMeta,
-      `${label} — ${report.tradeCount} swaps in the sampled window ` +
-        `(${sample.trades[sample.trades.length - 1]?.block_timestamp || "?"} to ` +
-        `${sample.trades[0]?.block_timestamp || "?"}). Fetched live ${fetchedAt}.`,
+      `${label} — ${report.tradeCount} swaps in the sampled window (${windowText}). Fetched live ${fmtShortDate(fetchedAt)}.`,
     );
   } else if (sample.source === "live-server") {
     els.liveBadge.hidden = false;
@@ -713,17 +718,13 @@ function renderReport(sample, options = {}) {
     );
     setText(
       els.reportMeta,
-      `${label} — ${report.tradeCount} swaps in the sampled window ` +
-        `(${sample.trades[sample.trades.length - 1]?.block_timestamp || "?"} to ` +
-        `${sample.trades[0]?.block_timestamp || "?"}). Fetched live ${fetchedAt}.`,
+      `${label} — ${report.tradeCount} swaps in the sampled window (${windowText}). Fetched live ${fmtShortDate(fetchedAt)}.`,
     );
   } else {
     els.liveBadge.hidden = true;
     setText(
       els.reportMeta,
-      `Wallet ${short(sample.wallet)} — ${report.tradeCount} swaps in the sampled window ` +
-        `(${sample.trades[sample.trades.length - 1]?.block_timestamp || "?"} to ` +
-        `${sample.trades[0]?.block_timestamp || "?"}). Sample captured ${sample.captured_at_utc} from CoinGecko.`,
+      `Wallet ${short(sample.wallet)} — ${report.tradeCount} swaps in the sampled window (${windowText}). Sample captured ${fmtShortDate(sample.captured_at_utc)} from CoinGecko.`,
     );
   }
   setText(els.verdictText, report.verdict ?? "No grade could be given for this sample.");
@@ -1010,17 +1011,17 @@ async function liveCheckToken(mint, maxTrades) {
   if (window.location.protocol === "file:") {
     setText(
       els.liveEnvStatus,
-      "Live demo: you opened a file preview — some app viewers block live internet calls, so a live check may fail here even though the API is fine. On the public demo link it works for any user, no key needed.",
+      "File preview: some app viewers block live calls here. It works on the public demo link.",
     );
   } else if (window.location.protocol === "https:") {
     setText(
       els.liveEnvStatus,
-      "Live demo: this page is on a public link, so the live pool/token check below works for any user, right in the browser — no key, no server, nothing signed.",
+      "Public link: the live pool/token check below works for any user — no key, no server.",
     );
   } else {
     setText(
       els.liveEnvStatus,
-      "Live demo: the live pool/token check below works from a normal browser on a public link — no key, no server. A local preview may block it.",
+      "Live check works from a public link — no key, no server. A local preview may block it.",
     );
   }
 })();

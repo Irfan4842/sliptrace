@@ -151,6 +151,12 @@ td.pos { color: var(--red); }
 @media (max-width: 720px) {
   .hero-grid { grid-template-columns: 1fr; }
   .hero h1 { font-size: 1.7rem; }
+  /* Summary stats: strict 2-column grid on mobile (2x2 + 1) so the
+     Summary group stays compact instead of a tall stack of full-width
+     tiles. */
+  .stats { grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0; }
+  .stat { padding: 10px 12px; }
+  .stat strong { font-size: 1.25rem; }
   .sim { grid-template-columns: 1fr; }
   .size-cards { grid-template-columns: 1fr; }
   /* Bar rows stack on mobile: label + value on the first line, the bar

@@ -229,3 +229,36 @@ passed through a shell); its fetch/OHLCV logic mirrors
   follows the open tag.
 - Not done here: no deploy, no data invented, no features deleted,
   no push to GitHub.
+
+## 2026-12-06 — Compact Summary, short notes, short dates (parent's own 390px render review)
+- Root cause of the still-document feel, from the parent's real render:
+  the open Summary group itself was a wall (verdict + 4 stacked stat
+  cards + full cap simulator + size section), plus long explanatory
+  paragraphs and a raw ISO timestamp in the report meta.
+- Fix: Summary now holds ONLY the verdict line and the stats grid, in a
+  strict 2-column mobile grid (2x2 + 1) — 458px tall on an 844px screen.
+  Cap simulator + size section moved into their own closed group
+  ("What if you capped slippage? — cap simulator & size vs slippage"),
+  still fully working. All other closed groups untouched.
+- Every testing-panel note trimmed to one short line (max 140 chars,
+  enforced by a test); the removed detail moved into the closed
+  How-it-works group ("Live check, in short": token top-5-pools reason,
+  wallet-app deep links, server-held key, no-score pools).
+- Timestamps are short everywhere now: "5 Dec 2026, 20:52 UTC" in the
+  report meta, receipt window and demo note; "5 Dec 20:51" in trade
+  tables. New core formatters fmtShortDate/fmtShortTime/fmtShortDay
+  (dates.test.js). No raw ISO with milliseconds is rendered anywhere.
+- Verification: `npm test` 63/63 pass (was 56; +4 date tests, +3 compact
+  Summary/note-length/stats-grid UI tests). `node
+  scripts/verify-scroll.mjs` PASS (0 scrollIntoView, grade C, input
+  empty, dial explained, demo note "captured 5 Dec 2026").
+  `npm run verify:mobile` PASS on a real 390px render (scrollY 0,
+  docScrollWidth 390, no overflow, Summary 458px, stats 2 columns, no
+  raw ISO in meta). `npm run verify:tapthrough` all pass: new "What
+  if" group opens on tap, cap slider recomputes ($16.77 saved at
+  10 bps → $0.19 at 50 bps), side filter narrows to 4 buy rows, totals
+  unchanged. Full-page 390px screenshot inspected by eye: topbar,
+  compact hero, short notes, compact Summary, all other groups
+  collapsed to one-line summaries — reads as a tool, not a document.
+  Bundled sample totals unchanged: 10 swaps, $5,592.30, $20.50,
+  36.66 bps, grade C. No deploy, no data invented, no features deleted.

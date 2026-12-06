@@ -111,7 +111,7 @@ test("receipt + best time + pool health UI: sections, formula, copy and renders 
   assert.match(html, /id="pool-health-list"/);
   assert.match(html, /id="pool-health-note"/);
   assert.match(html, /Score = 100/);
-  assert.match(html, /80\+ Healthy, 50–79 Watch, below 50 Risky/);
+  assert.match(html, /80\+ Healthy, 50–79 Watch, under 50 Risky/);
   assert.match(main, /function renderPoolHealth\(report\)/);
   assert.match(main, /renderPoolHealth\(report\)/);
   // Best time section (11).
@@ -220,7 +220,7 @@ test("clean-website UX: hero is compact — one-line headline and sub", () => {
 test("clean-website UX: only the summary group is open by default", () => {
   const html = read("app/index.html");
   const groups = [...html.matchAll(/<details class="group"([^>]*)>/g)];
-  assert.equal(groups.length, 5, `expected 5 collapsible groups (4 report + how-it-works), found ${groups.length}`);
+  assert.equal(groups.length, 6, `expected 6 collapsible groups (5 report + how-it-works), found ${groups.length}`);
   const open = groups.filter((g) => /\bopen\b/.test(g[1]));
   assert.equal(open.length, 1, `expected exactly 1 group open by default, found ${open.length}`);
   // The open group is identified by its <summary>, which follows the tag
@@ -234,6 +234,50 @@ test("clean-website UX: only the summary group is open by default", () => {
     "compare-file", "receipt-rows", "export-json"]) {
     assert.match(html, new RegExp(`id="${id}"`), `${id} must survive the restructure`);
   }
+});
+
+test("compact Summary: verdict + stats only — cap simulator and size live in their own closed group", () => {
+  const html = read("app/index.html");
+  // The open group is the Summary; it must hold the verdict and the stats
+  // grid and nothing else — no cap simulator, no size section.
+  const openMatch = html.match(/<details class="group" open>([\s\S]*?)<\/details>/);
+  assert.ok(openMatch, "one group must be open by default");
+  assert.match(openMatch[1], /Summary — verdict and totals/);
+  assert.match(openMatch[1], /id="verdict-text"/);
+  assert.match(openMatch[1], /id="report-stats"/);
+  assert.doesNotMatch(openMatch[1], /cap-slider/);
+  assert.doesNotMatch(openMatch[1], /size-cards/);
+  // Cap simulator + size section still exist, in a closed group of their own.
+  assert.match(html, /<details class="group">\s*<summary>What if you capped slippage\?/);
+  const capGroup = html.slice(html.indexOf("What if you capped slippage?"));
+  assert.match(capGroup.slice(0, 4000), /id="cap-slider"/);
+  assert.match(capGroup.slice(0, 4000), /id="size-cards"/);
+});
+
+test("panel notes are one short line each (max 140 chars); detail lives in How-it-works", () => {
+  const html = read("app/index.html");
+  // Only the testing panels: everything before the how-panel section.
+  const panels = html.slice(0, html.indexOf('id="how-panel"'));
+  const notes = [...panels.matchAll(/<p class="note"[^>]*>([\s\S]*?)<\/p>/g)];
+  assert.ok(notes.length > 5, "expected several panel notes to check");
+  for (const [, raw] of notes) {
+    const plain = raw.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").trim();
+    assert.ok(
+      plain.length <= 140,
+      `panel note over 140 chars (${plain.length}): ${plain.slice(0, 80)}…`,
+    );
+  }
+  // The moved detail is still on the page, inside the closed How-it-works group.
+  const how = html.slice(html.indexOf('id="how-panel"'));
+  assert.match(how, /top 5 pools/);
+  assert.match(how, /Deep links open this page inside Phantom or Solflare/);
+  assert.match(how, /holds the CoinGecko key/);
+});
+
+test("stats grid is 2 columns on mobile so Summary stays compact", () => {
+  const css = read("app/styles.css");
+  const mobile = css.slice(css.indexOf("@media (max-width: 720px)"));
+  assert.match(mobile, /\.stats\s*\{\s*grid-template-columns:\s*1fr 1fr;/);
 });
 
 test("clean-website UX: wallet and live inputs start empty", () => {

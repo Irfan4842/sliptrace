@@ -159,6 +159,12 @@ td.pos { color: var(--red); }
 @media (max-width: 720px) {
   .hero-grid { grid-template-columns: 1fr; }
   .hero h1 { font-size: 1.7rem; }
+  /* Summary stats: strict 2-column grid on mobile (2x2 + 1) so the
+     Summary group stays compact instead of a tall stack of full-width
+     tiles. */
+  .stats { grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0; }
+  .stat { padding: 10px 12px; }
+  .stat strong { font-size: 1.25rem; }
   .sim { grid-template-columns: 1fr; }
   .size-cards { grid-template-columns: 1fr; }
   /* Bar rows stack on mobile: label + value on the first line, the bar
@@ -274,27 +280,27 @@ td.pos { color: var(--red); }
       <input id="sample-file" type="file" accept="application/json,.json" hidden>
     </div>
     <div id="wallet-app-box" hidden>
-      <p class="note"><strong>No wallet found in this browser.</strong> This browser has no Phantom or Solflare installed, so there is nothing to connect to here. You have two ways in:</p>
+      <p class="note"><strong>No wallet found in this browser.</strong> Paste your address above, or open this page in a wallet app.</p>
       <ol class="method">
-        <li><strong>Open this page inside a wallet app.</strong> Tap below — it opens this exact page in the Phantom or Solflare app browser, where Connect works. This only works from the public demo link (a wallet app cannot open a file on your phone).</li>
-        <li><strong>Paste your public wallet address above instead.</strong> That always works, no wallet app needed — then use the live wallet check (when served by the server) or load a captured sample.</li>
+        <li><strong>Open this page inside a wallet app.</strong> Tap below — Connect works there. (Public demo link only.)</li>
+        <li><strong>Paste your public wallet address above instead.</strong> That always works, no wallet app needed.</li>
       </ol>
       <div class="row">
         <a class="button primary" id="open-phantom" href="#" target="_blank" rel="noreferrer">Open in Phantom</a>
         <a class="button" id="open-solflare" href="#" target="_blank" rel="noreferrer">Open in Solflare</a>
       </div>
       <p class="note" id="wallet-app-status"></p>
-      <p class="note"><strong>SlipTrace never asks for a seed phrase or private key.</strong> If anything ever does, it is not SlipTrace — close it.</p>
+      <p class="note"><strong>SlipTrace never asks for a seed phrase or private key.</strong></p>
     </div>
-    <p class="note" id="wallet-status">Demo sample: real CoinGecko data, captured 2026-12-05 — 10 swaps from one wallet. Connecting only reads your public address; nothing is signed.</p>
+    <p class="note" id="wallet-status">Demo sample: real CoinGecko data, 10 swaps (5 Dec 2026). Connecting reads only your public address.</p>
     <p class="note" id="demo-note" hidden></p>
-    <p class="note">Another wallet? Use Live check below for a pool/token, or load a captured sample JSON. The browser never sees an API key.</p>
+    <p class="note">Another wallet? Use Live check below, or load a captured sample JSON.</p>
   </section>
 
   <section class="panel" id="live-panel" aria-label="Live check">
     <p class="eyebrow">LIVE CHECK — NO KEY, NO SERVER</p>
     <h2>Check a pool or token live, right now</h2>
-    <p class="note">Live trades and minute OHLCV, straight from GeckoTerminal in your browser — no key, no server, nothing signed.</p>
+    <p class="note">Live trades and minute OHLCV, straight from GeckoTerminal — no key, no server, nothing signed.</p>
     <p class="note" id="live-env-status">Checking whether live calls work from this page…</p>
     <div class="row filters">
       <label class="inline-label" for="live-mode">What is this?</label>
@@ -316,10 +322,10 @@ td.pos { color: var(--red); }
       <button id="live-check" class="button primary" type="button">Check live</button>
       <button id="try-live-pool" class="button" type="button">Try a live pool (BONK)</button>
     </div>
-    <p class="note" id="live-status">Try the BONK/USDC pool above, or paste any Solana pool address. For a token mint, SlipTrace checks that token's top 5 pools (token-level trades are not available on the keyless API, so the top pools are the live route).</p>
+    <p class="note" id="live-status">Try the BONK/USDC pool, or paste any Solana pool address or token mint.</p>
     <div id="server-wallet-box" hidden>
       <p class="eyebrow">LIVE WALLET — NEEDS THE SLIPTRACE SERVER</p>
-      <p class="note">This page is being served by the SlipTrace server, so a whole wallet's trades can be checked live too (the keyless API has no wallet-trades endpoint). The server holds the CoinGecko key; the browser never sees it.</p>
+      <p class="note">Live wallet check needs the SlipTrace server — it holds the CoinGecko key.</p>
       <label for="server-wallet-input">Solana wallet address</label>
       <div class="row">
         <input id="server-wallet-input" type="text" inputmode="text" autocomplete="off"
@@ -334,11 +340,15 @@ td.pos { color: var(--red); }
     <p class="eyebrow">02 — THE VERDICT</p>
     <p class="live-badge" id="live-badge" hidden></p>
     <p class="meta" id="report-meta"></p>
-    <p class="verdict" id="verdict-text"></p>
-    <div class="stats" id="report-stats"></div>
 
-        <details class="group" open>
-      <summary>Summary — what a cap would have saved, and did size cause it?</summary>
+    <details class="group" open>
+      <summary>Summary — verdict and totals</summary>
+      <p class="verdict" id="verdict-text"></p>
+      <div class="stats" id="report-stats"></div>
+    </details>
+
+    <details class="group">
+      <summary>What if you capped slippage? — cap simulator &amp; size vs slippage</summary>
   <p class="eyebrow">03 — WHAT IF YOU CAPPED SLIPPAGE?</p>
       <h3>The cap simulator</h3>
       <p class="note">Same swaps, re-priced with no fill allowed past your cap. A what-if — it never changes your real trades.</p>
@@ -361,8 +371,7 @@ td.pos { color: var(--red); }
       <h3>Did size cause the damage?</h3>
       <p class="verdict" id="size-verdict"></p>
       <div class="size-cards" id="size-cards"></div>
-
-        </details>
+    </details>
 
     <details class="group">
       <summary>Fills — distribution, best and worst fills, every priced swap</summary>
@@ -420,7 +429,7 @@ td.pos { color: var(--red); }
       <summary>Pools — where the cost lives, and how healthy each pool is</summary>
   <p class="eyebrow">04 — WHERE THE COST LIVES</p>
       <h3>Hidden cost by DEX</h3>
-      <p class="note">Same swaps, grouped by the DEX that executed them. The bar is the hidden cost; a negative cost means fills on that DEX beat the market on balance.</p>
+      <p class="note">Same swaps grouped by DEX. Negative cost means fills there beat the market.</p>
       <div class="bars" id="dex-list"></div>
 
       <h3>Buys vs sells</h3>
@@ -433,19 +442,19 @@ td.pos { color: var(--red); }
 
       <p class="eyebrow">09 — POOLS TO WATCH</p>
       <h3>Pools that cost you the most</h3>
-      <p class="note">Same priced swaps, grouped by pool, worst first. A pool is flagged when its weighted slippage is over 50 bps, or when it alone accounts for more than half of this report's hidden cost.</p>
+      <p class="note">Grouped by pool, worst first. Flagged over 50 bps or over half the total cost.</p>
       <div id="pool-watch-list"></div>
       <p class="note" id="pool-watch-note"></p>
 
       <p class="eyebrow">10 — POOL HEALTH</p>
       <h3>How healthy is each pool?</h3>
-      <p class="note" id="pool-health-formula">Score = 100 − slippage in bps (capped at 90) − 5 × unpriced swaps in the pool. Bands: 80+ Healthy, 50–79 Watch, below 50 Risky. A pool with no priced swaps gets no score.</p>
+      <p class="note" id="pool-health-formula">Score = 100 − slippage bps (max 90) − 5 × unpriced swaps. 80+ Healthy, 50–79 Watch, under 50 Risky.</p>
       <div id="pool-health-list"></div>
       <p class="note" id="pool-health-note"></p>
 
       <p class="eyebrow">11 — BEST TIME TO TRADE</p>
       <h3>When were fills cheapest?</h3>
-      <p class="note">Same priced swaps, grouped by the UTC hour they happened. Cheapest means the lowest weighted slippage that hour. This only describes what happened in this report — it never predicts a future price or a best time.</p>
+      <p class="note">Grouped by UTC hour. This only describes this report — it never predicts a price.</p>
       <div class="bars" id="best-hour-list"></div>
       <p class="note" id="best-hour-note"></p>
 
@@ -520,6 +529,13 @@ td.pos { color: var(--red); }
       <li>Swaps with no OHLCV for their pool are listed as unpriced and excluded from totals, never guessed.</li>
       <li>CoinGecko trade pages are bounded (100 wallet trades, 300 pool trades per call); this report covers the sampled window only.</li>
       <li>This is an execution report, not trading advice, and it never predicts prices.</li>
+    </ul>
+    <h3>Live check, in short</h3>
+    <ul>
+      <li><strong>Token check.</strong> The keyless API has no token-trades endpoint, so a token mint is checked via its top 5 pools.</li>
+      <li><strong>Wallet app.</strong> Deep links open this page inside Phantom or Solflare — only from the public demo link, never from a file preview.</li>
+      <li><strong>Live wallet.</strong> The whole-wallet check runs through the SlipTrace server, which holds the CoinGecko key; the browser never sees it.</li>
+      <li><strong>Pool health.</strong> A pool with no priced swaps gets no score — nothing guessed.</li>
     </ul>
     <p class="note">Market data: CoinGecko API. Trade and price data shown here is CoinGecko data; see <a href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer">coingecko.com/en/api</a> for attribution. Solana addresses and transactions link to the public Solana explorer.</p>
     <p class="note">Another wallet, server-side: <code>python3 scripts/capture-sample.py --wallet &lt;address&gt;</code> (uses the registered CoinGecko connection), then "Load a captured sample JSON".</p>
@@ -8667,7 +8683,7 @@ function buildReceiptText(report, label) {
     .filter((t) => Number.isFinite(t));
   const windowText =
     times.length > 0
-      ? `${new Date(Math.min(...times)).toISOString().slice(0, 19)}Z to ${new Date(Math.max(...times)).toISOString().slice(0, 19)}Z`
+      ? `${fmtShortDate(Math.min(...times))} to ${fmtShortDate(Math.max(...times))}`
       : "—";
   const worst = report.worstFills?.[0] || null;
   return [
@@ -8892,6 +8908,36 @@ function gradeFor(weightedSlippageBps, pricedCount) {
   return "F";
 }
 
+// Short, human timestamps for the UI — never raw ISO with milliseconds.
+// "5 Dec 2026, 20:52 UTC" / "5 Dec 20:51" / "5 Dec 2026". All UTC, so the
+// same trade reads the same everywhere.
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+function shortDateParts(value) {
+  if (value === null || value === undefined || value === "") return null;
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return null;
+  const pad = (n) => String(n).padStart(2, "0");
+  return {
+    day: d.getUTCDate(),
+    mon: MONTHS[d.getUTCMonth()],
+    year: d.getUTCFullYear(),
+    hh: pad(d.getUTCHours()),
+    mm: pad(d.getUTCMinutes()),
+  };
+}
+function fmtShortDate(value) {
+  const p = shortDateParts(value);
+  return p ? `${p.day} ${p.mon} ${p.year}, ${p.hh}:${p.mm} UTC` : "—";
+}
+function fmtShortTime(value) {
+  const p = shortDateParts(value);
+  return p ? `${p.day} ${p.mon} ${p.hh}:${p.mm}` : "—";
+}
+function fmtShortDay(value) {
+  const p = shortDateParts(value);
+  return p ? `${p.day} ${p.mon} ${p.year}` : "—";
+}
+
 function formatUsd(value) {
   if (value === null || value === undefined || !Number.isFinite(value)) return "—";
   const abs = Math.abs(value);
@@ -9001,7 +9047,8 @@ function short(address) {
 }
 
 function fmtTime(iso) {
-  return new Date(iso).toISOString().replace("T", " ").slice(0, 19);
+  // Table cells: short, human time — "5 Dec 20:51", never raw ISO.
+  return fmtShortTime(iso);
 }
 
 function fmtPrice(value) {
@@ -9300,7 +9347,7 @@ function renderReceipt(report, label) {
     .filter((t) => Number.isFinite(t));
   const windowText =
     times.length > 0
-      ? `${new Date(Math.min(...times)).toISOString().slice(0, 19)}Z to ${new Date(Math.max(...times)).toISOString().slice(0, 19)}Z`
+      ? `${fmtShortDate(Math.min(...times))} to ${fmtShortDate(Math.max(...times))}`
       : "—";
   const worst = report.worstFills?.[0] || null;
   const rows = [
@@ -9581,7 +9628,7 @@ function renderReport(sample, options = {}) {
   if (sample.source === "live-geckoterminal" || sample.source === "live-server") {
     els.demoNote.hidden = true;
   } else {
-    const captured = (sample.captured_at_utc || "").slice(0, 10) || "2026-12-05";
+    const captured = sample.captured_at_utc ? fmtShortDay(sample.captured_at_utc) : "5 Dec 2026";
     setText(
       els.demoNote,
       `Demo sample loaded (wallet ${short(sample.wallet)}, captured ${captured}) — paste your own wallet above to check yours.`,
@@ -9589,6 +9636,9 @@ function renderReport(sample, options = {}) {
     els.demoNote.hidden = false;
   }
   const fetchedAt = sample.fetched_at_utc || sample.captured_at_utc;
+  const first = sample.trades[sample.trades.length - 1]?.block_timestamp;
+  const last = sample.trades[0]?.block_timestamp;
+  const windowText = first && last ? `${fmtShortDate(first)} to ${fmtShortDate(last)}` : "—";
   if (sample.source === "live-geckoterminal") {
     els.liveBadge.hidden = false;
     setText(
@@ -9597,9 +9647,7 @@ function renderReport(sample, options = {}) {
     );
     setText(
       els.reportMeta,
-      `${label} — ${report.tradeCount} swaps in the sampled window ` +
-        `(${sample.trades[sample.trades.length - 1]?.block_timestamp || "?"} to ` +
-        `${sample.trades[0]?.block_timestamp || "?"}). Fetched live ${fetchedAt}.`,
+      `${label} — ${report.tradeCount} swaps in the sampled window (${windowText}). Fetched live ${fmtShortDate(fetchedAt)}.`,
     );
   } else if (sample.source === "live-server") {
     els.liveBadge.hidden = false;
@@ -9609,17 +9657,13 @@ function renderReport(sample, options = {}) {
     );
     setText(
       els.reportMeta,
-      `${label} — ${report.tradeCount} swaps in the sampled window ` +
-        `(${sample.trades[sample.trades.length - 1]?.block_timestamp || "?"} to ` +
-        `${sample.trades[0]?.block_timestamp || "?"}). Fetched live ${fetchedAt}.`,
+      `${label} — ${report.tradeCount} swaps in the sampled window (${windowText}). Fetched live ${fmtShortDate(fetchedAt)}.`,
     );
   } else {
     els.liveBadge.hidden = true;
     setText(
       els.reportMeta,
-      `Wallet ${short(sample.wallet)} — ${report.tradeCount} swaps in the sampled window ` +
-        `(${sample.trades[sample.trades.length - 1]?.block_timestamp || "?"} to ` +
-        `${sample.trades[0]?.block_timestamp || "?"}). Sample captured ${sample.captured_at_utc} from CoinGecko.`,
+      `Wallet ${short(sample.wallet)} — ${report.tradeCount} swaps in the sampled window (${windowText}). Sample captured ${fmtShortDate(sample.captured_at_utc)} from CoinGecko.`,
     );
   }
   setText(els.verdictText, report.verdict ?? "No grade could be given for this sample.");
@@ -9906,17 +9950,17 @@ async function liveCheckToken(mint, maxTrades) {
   if (window.location.protocol === "file:") {
     setText(
       els.liveEnvStatus,
-      "Live demo: you opened a file preview — some app viewers block live internet calls, so a live check may fail here even though the API is fine. On the public demo link it works for any user, no key needed.",
+      "File preview: some app viewers block live calls here. It works on the public demo link.",
     );
   } else if (window.location.protocol === "https:") {
     setText(
       els.liveEnvStatus,
-      "Live demo: this page is on a public link, so the live pool/token check below works for any user, right in the browser — no key, no server, nothing signed.",
+      "Public link: the live pool/token check below works for any user — no key, no server.",
     );
   } else {
     setText(
       els.liveEnvStatus,
-      "Live demo: the live pool/token check below works from a normal browser on a public link — no key, no server. A local preview may block it.",
+      "Live check works from a public link — no key, no server. A local preview may block it.",
     );
   }
 })();

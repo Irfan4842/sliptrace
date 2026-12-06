@@ -69,7 +69,15 @@ const m = await page.evaluate(() => {
     dialLegend: q("#dial-legend")?.textContent ?? null,
     metaScrollWidth: meta?.scrollWidth ?? null,
     metaClientWidth: meta?.clientWidth ?? null,
+    metaText: meta?.textContent ?? null,
     loaderGone: !q("#loader"),
+    // Compact Summary: the open group must fit in roughly one screen
+    // (verdict + 2-column stats grid, nothing else inside it).
+    summaryHeight: q("#report-card details.group[open]")?.getBoundingClientRect().height ?? null,
+    summaryText: q("#report-card details.group[open]")?.textContent ?? null,
+    statsColumns: q("#report-stats")
+      ? getComputedStyle(q("#report-stats")).gridTemplateColumns.split(" ").length
+      : null,
   };
 });
 console.log(JSON.stringify(m, null, 2));
@@ -93,5 +101,9 @@ if (!m.dialMeaning?.includes("Noticeable cost")) fail(`dial meaning must explain
 if (!m.dialLegend?.includes("A") || !m.dialLegend?.includes(">100 bps")) fail(`dial legend must list the A–F scale, got ${JSON.stringify(m.dialLegend)}`);
 if (m.metaScrollWidth > m.metaClientWidth) fail(`report meta text still overflows its box (${m.metaScrollWidth} > ${m.metaClientWidth})`);
 if (!m.loaderGone) fail("loading screen never went away");
-if (code === 0) console.log("PASS: 390px mobile render — opens at top, no overflow, empty wallet input, dial explained");
+if (m.summaryHeight === null || m.summaryHeight > 900) fail(`Summary group must fit in roughly one screen, height=${m.summaryHeight}`);
+if (m.statsColumns !== 2) fail(`stats grid must be 2 columns on mobile, got ${m.statsColumns}`);
+if (/cap-slider|size-cards/.test(m.summaryText || "")) fail("Summary group must not contain the cap simulator or size section");
+if (/\d{4}-\d{2}-\d{2}T/.test(m.metaText || "")) fail(`report meta must not show raw ISO timestamps: ${JSON.stringify(m.metaText)}`);
+if (code === 0) console.log("PASS: 390px mobile render — opens at top, no overflow, empty wallet input, dial explained, compact Summary");
 process.exit(code);

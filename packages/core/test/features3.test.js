@@ -61,7 +61,7 @@ test("receipt text: every line restates the real bundled report", () => {
   assert.match(text, /Weighted slippage: 36\.66 bps/);
   assert.match(text, /Grade: C/);
   assert.match(text, /Worst fill: 50\.46 bps \(\$20\.91\)/);
-  assert.match(text, /Report window: 2026-12-05T20:51:12Z to 2026-12-05T20:52:36Z/);
+  assert.match(text, /Report window: 5 Dec 2026, 20:51 UTC to 5 Dec 2026, 20:52 UTC/);
   assert.match(text, /Data: CoinGecko API\. Not trading advice\./);
 });
 
