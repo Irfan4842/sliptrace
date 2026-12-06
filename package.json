@@ -1,1 +1,21 @@
-{"description":"SlipTrace — Solana execution-quality report from live CoinGecko data","license":"MIT","name":"sliptrace","private":true,"scripts":{"build:preview":"node scripts/build-preview.mjs","start":"node scripts/server.mjs","test":"node --test packages/core/test/*.test.js","verify:endpoints":"python3 scripts/coingecko_live.py pool --address 31p1hptjhFo6ZD8oBqkfutNXQKGGPyi7YcEAfsyKW777","verify:live-keyless":"node scripts/verify-live-keyless.mjs","verify:sample":"node scripts/verify-sample.mjs"},"type":"module","version":"0.1.0"}
+{
+  "description": "SlipTrace \u2014 Solana execution-quality report from live CoinGecko data",
+  "license": "MIT",
+  "name": "sliptrace",
+  "private": true,
+  "scripts": {
+    "build:preview": "node scripts/build-preview.mjs",
+    "start": "node scripts/server.mjs",
+    "test": "node --test packages/core/test/*.test.js",
+    "verify:endpoints": "python3 scripts/coingecko_live.py pool --address 31p1hptjhFo6ZD8oBqkfutNXQKGGPyi7YcEAfsyKW777",
+    "verify:live-keyless": "node scripts/verify-live-keyless.mjs",
+    "verify:sample": "node scripts/verify-sample.mjs",
+    "verify:mobile": "node scripts/verify-mobile.mjs",
+    "verify:tapthrough": "node scripts/verify-tapthrough.mjs"
+  },
+  "type": "module",
+  "version": "0.1.0",
+  "devDependencies": {
+    "playwright-core": "^1.65.2"
+  }
+}

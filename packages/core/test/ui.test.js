@@ -146,3 +146,99 @@ test("mobile: no fixed width >= 1000px; tables scroll horizontally", () => {
   }
   assert.match(css, /\.table-wrap \{ overflow-x: auto;/);
 });
+
+test("wallet input starts empty: no built-in address is ever prefilled", () => {
+  const html = read("app/index.html");
+  const main = read("app/main.js");
+  // No input carries a value attribute with an address.
+  assert.doesNotMatch(html, /id="wallet-input"[^>]*value="/);
+  assert.doesNotMatch(html, /id="live-address"[^>]*value="/);
+  assert.doesNotMatch(html, /id="server-wallet-input"[^>]*value="/);
+  // renderReport must not copy the sample wallet into the input.
+  assert.doesNotMatch(main, /els\.walletInput\.value = sample\.wallet/);
+  // The only walletInput assignment left is the user's own connected wallet.
+  const assigns = main.match(/els\.walletInput\.value = [^;]+;/g) || [];
+  assert.equal(assigns.length, 1, `expected exactly 1 walletInput assignment (connect), found ${assigns.length}`);
+  assert.match(assigns[0], /address/);
+  // The demo note exists and names the sample only truncated.
+  assert.match(html, /id="demo-note"/);
+  assert.match(main, /Demo sample loaded \(wallet \$\{short\(sample\.wallet\)\}, captured /);
+  assert.match(main, /paste your own wallet above to check yours/);
+});
+
+test("dial explains itself: title, meaning and A–F legend", () => {
+  const html = read("app/index.html");
+  const main = read("app/main.js");
+  const css = read("app/styles.css");
+  assert.match(html, /class="dial-title">Execution grade</);
+  assert.match(html, /id="dial-meaning"/);
+  assert.match(html, /id="dial-legend"/);
+  assert.match(html, /<b>A<\/b> ≤10 bps/);
+  assert.match(html, /<b>B<\/b> ≤25 bps/);
+  assert.match(html, /<b>C<\/b> ≤50 bps/);
+  assert.match(html, /<b>D<\/b> ≤100 bps/);
+  assert.match(html, /<b>F<\/b> &gt;100 bps/);
+  assert.match(main, /gradeMeaning/);
+  assert.match(main, /els\.dialMeaning/);
+  assert.match(css, /\.dial-title \{/);
+  assert.match(css, /\.dial-meaning \{/);
+  assert.match(css, /\.dial-legend \{/);
+});
+
+test("mobile fixes: bar rows stack, presets are tappable, long text wraps", () => {
+  const css = read("app/styles.css");
+  // Bar rows: label + value on line one, bar full-width below (was a
+  // 120px/1fr/110px grid that squeezed the bar to ~40px on a phone).
+  assert.match(css, /\.bar-row \{ grid-template-columns: 1fr auto;/);
+  assert.match(css, /\.bar-row \.bar-track \{ grid-column: 1 \/ -1;/);
+  // Cap preset buttons must be finger-sized.
+  assert.match(css, /\.sim-presets button \{[^}]*min-height: 44px;/);
+  // Long unbroken text (wallet address in the report meta) must wrap
+  // instead of clipping off the side of the panel.
+  assert.match(css, /\.meta \{[^}]*overflow-wrap: anywhere;/);
+  assert.match(css, /code \{[^}]*overflow-wrap: anywhere;/);
+});
+
+test("clean-website UX: sticky topbar with logo and 2 links", () => {
+  const html = read("app/index.html");
+  const css = read("app/styles.css");
+  assert.match(html, /<header class="topbar">/);
+  assert.match(html, /class="brand" href="#top"/);
+  assert.match(html, /<a href="#live-panel">Live check<\/a>/);
+  assert.match(html, /<a href="#how-panel">How it works<\/a>/);
+  assert.match(html, /<body id="top">/);
+  assert.match(css, /\.topbar \{ position: sticky; top: 0;/);
+});
+
+test("clean-website UX: hero is compact — one-line headline and sub", () => {
+  const html = read("app/index.html");
+  assert.match(html, /<h1>Every swap has a <span class="lime">price<\/span>\. Find yours\.<\/h1>/);
+  assert.match(html, /Fill price vs market price, from live CoinGecko data\./);
+  assert.doesNotMatch(html, /in dollars, not vibes/);
+});
+
+test("clean-website UX: only the summary group is open by default", () => {
+  const html = read("app/index.html");
+  const groups = [...html.matchAll(/<details class="group"([^>]*)>/g)];
+  assert.equal(groups.length, 5, `expected 5 collapsible groups (4 report + how-it-works), found ${groups.length}`);
+  const open = groups.filter((g) => /\bopen\b/.test(g[1]));
+  assert.equal(open.length, 1, `expected exactly 1 group open by default, found ${open.length}`);
+  // The open group is identified by its <summary>, which follows the tag
+  // (the tag itself contains no summary text).
+  const openSummary = html.slice(open[0].index).match(/<summary>([^<]*)<\/summary>/);
+  assert.ok(openSummary, "open group must have a <summary>");
+  assert.match(openSummary[1], /Summary/);
+  // Every feature section still exists inside a group.
+  for (const id of ["cap-slider", "dex-list", "dist-list", "trades-table",
+    "pool-watch-list", "pool-health-list", "best-hour-list",
+    "compare-file", "receipt-rows", "export-json"]) {
+    assert.match(html, new RegExp(`id="${id}"`), `${id} must survive the restructure`);
+  }
+});
+
+test("clean-website UX: wallet and live inputs start empty", () => {
+  const html = read("app/index.html");
+  assert.doesNotMatch(html, /id="wallet-input"[^>]*value="/);
+  assert.doesNotMatch(html, /id="live-address"[^>]*value="/);
+  assert.doesNotMatch(html, /id="server-wallet-input"[^>]*value="/);
+});

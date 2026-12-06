@@ -14,7 +14,7 @@
   @keyframes spin { to { transform: rotate(360deg); } }
 </style>
 </head>
-<body>
+<body id="top">
 <!-- Logo symbol (same artwork as app/logo.svg), used by the header and the loader so the single-file preview stays self-contained. -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="st-logo-symbol" viewBox="0 0 120 120">
@@ -25,19 +25,28 @@
   </symbol>
 </svg>
 <div id="loader" role="status"><svg class="loader-logo" aria-hidden="true"><use href="#st-logo-symbol"/></svg><div class="loader-spin"></div><p><strong>SlipTrace</strong> is loading your report…</p><p>First open takes a few seconds — the whole report is in one file.</p></div>
+<header class="topbar">
+  <div class="wrap topbar-inner">
+    <a class="brand" href="#top"><svg class="logo-mark" aria-hidden="true"><use href="#st-logo-symbol"/></svg> SlipTrace</a>
+    <nav class="topnav" aria-label="Site">
+      <a href="#live-panel">Live check</a>
+      <a href="#how-panel">How it works</a>
+    </nav>
+  </div>
+</header>
 <header class="hero">
   <div class="wrap hero-grid">
     <div class="hero-copy">
-      <p class="mark"><svg class="logo-mark" aria-hidden="true"><use href="#st-logo-symbol"/></svg> SLIPTRACE <span class="mark-sep">/</span> SOLANA EXECUTION REPORT</p>
-      <h1>Every swap<br>has a <span class="lime">price</span>.<br>Find yours.</h1>
-      <p class="sub">SlipTrace compares each swap's fill price with the pool's market price at that exact minute, using live CoinGecko data. The difference is your hidden cost — in dollars, not vibes.</p>
+      <h1>Every swap has a <span class="lime">price</span>. Find yours.</h1>
+      <p class="sub">Fill price vs market price, from live CoinGecko data. The difference is your hidden cost.</p>
       <div class="hero-cta">
         <a class="button primary" href="#live-panel" id="cta-live">Check a pool live</a>
-        <a class="button hero-secondary" href="#wallet-panel" id="cta-sample">Load bundled sample</a>
+        <a class="button hero-secondary" href="#wallet-panel" id="cta-sample">Load demo sample</a>
       </div>
       <p class="hero-facts"><span>READ-ONLY</span><span>NO SIGNING</span><span>NO MONEY MOVES</span></p>
     </div>
     <div class="dial" id="dial" aria-label="Execution grade dial">
+      <p class="dial-title">Execution grade</p>
       <svg viewBox="0 0 200 128" role="img" aria-label="Execution grade gauge">
         <path class="dial-track" d="M20,108 A80,80 0 0 1 180,108" fill="none" />
         <path class="dial-arc" id="dial-arc" d="M20,108 A80,80 0 0 1 180,108" fill="none" />
@@ -47,7 +56,15 @@
         <circle cx="100" cy="108" r="7" class="dial-hub" />
       </svg>
       <p class="dial-grade" id="dial-grade">—</p>
-      <p class="dial-bps" id="dial-bps">Load the sample to see your grade</p>
+      <p class="dial-meaning" id="dial-meaning">Load the sample to see your grade</p>
+      <p class="dial-bps" id="dial-bps"></p>
+      <ul class="dial-legend" id="dial-legend" aria-label="Grade scale">
+        <li><b>A</b> ≤10 bps</li>
+        <li><b>B</b> ≤25 bps</li>
+        <li><b>C</b> ≤50 bps</li>
+        <li><b>D</b> ≤100 bps</li>
+        <li><b>F</b> &gt;100 bps</li>
+      </ul>
       <p class="dial-scale"><span>0 bps</span><span>50</span><span>100+</span></p>
     </div>
   </div>
@@ -81,14 +98,15 @@
       <p class="note" id="wallet-app-status"></p>
       <p class="note"><strong>SlipTrace never asks for a seed phrase or private key.</strong> If anything ever does, it is not SlipTrace — close it.</p>
     </div>
-    <p class="note" id="wallet-status">The sample is real CoinGecko data captured 2026-12-05: 10 recent swaps from one wallet, priced against each pool's minute OHLCV. Connecting a wallet only reads its public address; it never asks you to sign anything.</p>
-    <p class="note">To check a different wallet, use the Live check below for a pool/token, run the SlipTrace server for a whole wallet, or run <code>python3 scripts/capture-sample.py --wallet &lt;address&gt;</code> (server-side, uses the registered CoinGecko connection) and load the JSON file it writes here. The browser never sees an API key: the live check uses the keyless GeckoTerminal API, and wallet lookups go through the server.</p>
+    <p class="note" id="wallet-status">Demo sample: real CoinGecko data, captured 2026-12-05 — 10 swaps from one wallet. Connecting only reads your public address; nothing is signed.</p>
+    <p class="note" id="demo-note" hidden></p>
+    <p class="note">Another wallet? Use Live check below for a pool/token, or load a captured sample JSON. The browser never sees an API key.</p>
   </section>
 
   <section class="panel" id="live-panel" aria-label="Live check">
     <p class="eyebrow">LIVE CHECK — NO KEY, NO SERVER</p>
     <h2>Check a pool or token live, right now</h2>
-    <p class="note">This fetches live trades and minute OHLCV straight from GeckoTerminal (CoinGecko's public onchain API) in your browser — no API key, no server, nothing signed. Paste a Solana pool address or a token mint.</p>
+    <p class="note">Live trades and minute OHLCV, straight from GeckoTerminal in your browser — no key, no server, nothing signed.</p>
     <p class="note" id="live-env-status">Checking whether live calls work from this page…</p>
     <div class="row filters">
       <label class="inline-label" for="live-mode">What is this?</label>
@@ -131,160 +149,174 @@
     <p class="verdict" id="verdict-text"></p>
     <div class="stats" id="report-stats"></div>
 
-    <p class="eyebrow">03 — WHAT IF YOU CAPPED SLIPPAGE?</p>
-    <h3>The cap simulator</h3>
-    <p class="note">Move the cap and see what the same 10 swaps would have cost if no fill had been allowed to slip past it. Fills that beat the market keep their saving; only the expensive ones are capped. Nothing here changes your real trades — it shows what a cap would have been worth.</p>
-    <div class="sim">
-      <div class="sim-controls">
-        <label for="cap-slider">Slippage cap <output id="cap-output" for="cap-slider">10 bps</output></label>
-        <input id="cap-slider" type="range" min="0" max="100" step="1" value="10">
-        <div class="sim-presets" id="cap-presets">
-          <button type="button" data-cap="10">10 bps</button>
-          <button type="button" data-cap="25">25 bps</button>
-          <button type="button" data-cap="50">50 bps</button>
+        <details class="group" open>
+      <summary>Summary — what a cap would have saved, and did size cause it?</summary>
+  <p class="eyebrow">03 — WHAT IF YOU CAPPED SLIPPAGE?</p>
+      <h3>The cap simulator</h3>
+      <p class="note">Same swaps, re-priced with no fill allowed past your cap. A what-if — it never changes your real trades.</p>
+      <div class="sim">
+        <div class="sim-controls">
+          <label for="cap-slider">Slippage cap <output id="cap-output" for="cap-slider">10 bps</output></label>
+          <input id="cap-slider" type="range" min="0" max="100" step="1" value="10">
+          <div class="sim-presets" id="cap-presets">
+            <button type="button" data-cap="10">10 bps</button>
+            <button type="button" data-cap="25">25 bps</button>
+            <button type="button" data-cap="50">50 bps</button>
+          </div>
+          <label for="cap-input">Custom cap (bps)</label>
+          <input id="cap-input" type="number" min="0" max="500" step="1" value="10">
         </div>
-        <label for="cap-input">Custom cap (bps)</label>
-        <input id="cap-input" type="number" min="0" max="500" step="1" value="10">
+        <div class="sim-result" id="cap-result"></div>
       </div>
-      <div class="sim-result" id="cap-result"></div>
-    </div>
 
-    <p class="eyebrow">04 — WHERE THE COST LIVES</p>
-    <h3>Hidden cost by DEX</h3>
-    <p class="note">Same swaps, grouped by the DEX that executed them. The bar is the hidden cost; a negative cost means fills on that DEX beat the market on balance.</p>
-    <div class="bars" id="dex-list"></div>
+      <p class="eyebrow">06 — SIZE VS SLIPPAGE</p>
+      <h3>Did size cause the damage?</h3>
+      <p class="verdict" id="size-verdict"></p>
+      <div class="size-cards" id="size-cards"></div>
 
-    <h3>Buys vs sells</h3>
-    <p class="note">Same priced swaps, split by side. Both rows always show, even if a sample has no buys or no sells.</p>
-    <div class="table-wrap">
-      <table id="side-table">
-        <thead><tr><th>Side</th><th>Swaps</th><th>Volume</th><th>Hidden cost</th><th>Weighted slippage</th></tr></thead>
-        <tbody></tbody>
-      </table>
-    </div>
+        </details>
 
-    <p class="eyebrow">05 — THE SHAPE OF SLIPPAGE</p>
-    <h3>Slippage distribution</h3>
-    <p class="note">How many swaps landed in each slippage band — and what each band cost in total.</p>
-    <div class="bars" id="dist-list"></div>
+    <details class="group">
+      <summary>Fills — distribution, best and worst fills, every priced swap</summary>
+  <p class="eyebrow">05 — THE SHAPE OF SLIPPAGE</p>
+      <h3>Slippage distribution</h3>
+          <div class="bars" id="dist-list"></div>
 
-    <p class="eyebrow">06 — SIZE VS SLIPPAGE</p>
-    <h3>Did size cause the damage?</h3>
-    <p class="verdict" id="size-verdict"></p>
-    <div class="size-cards" id="size-cards"></div>
-
-    <p class="eyebrow">07 — BEST FILLS</p>
-    <h3>Fills that beat the market</h3>
-    <p class="note">Negative cost is good: these swaps executed better than the interpolated market price.</p>
-    <div class="table-wrap">
-      <table id="best-table">
-        <thead><tr><th>Time (UTC)</th><th>Side</th><th>Fill vs market</th><th>Saved</th><th>Tx</th></tr></thead>
-        <tbody></tbody>
-      </table>
-    </div>
-
-    <p class="eyebrow">08 — WORST FILLS</p>
-    <h3>Where you paid the most</h3>
-    <div class="table-wrap">
-      <table id="worst-table">
-        <thead><tr><th>Time (UTC)</th><th>Side</th><th>Fill vs market</th><th>Hidden cost</th><th>Tx</th></tr></thead>
-        <tbody></tbody>
-      </table>
-    </div>
-
-    <p class="eyebrow">09 — POOLS TO WATCH</p>
-    <h3>Pools that cost you the most</h3>
-    <p class="note">Same priced swaps, grouped by pool, worst first. A pool is flagged when its weighted slippage is over 50 bps, or when it alone accounts for more than half of this report's hidden cost.</p>
-    <div id="pool-watch-list"></div>
-    <p class="note" id="pool-watch-note"></p>
-
-    <p class="eyebrow">10 — POOL HEALTH</p>
-    <h3>How healthy is each pool?</h3>
-    <p class="note" id="pool-health-formula">Score = 100 − slippage in bps (capped at 90) − 5 × unpriced swaps in the pool. Bands: 80+ Healthy, 50–79 Watch, below 50 Risky. A pool with no priced swaps gets no score.</p>
-    <div id="pool-health-list"></div>
-    <p class="note" id="pool-health-note"></p>
-
-    <p class="eyebrow">11 — BEST TIME TO TRADE</p>
-    <h3>When were fills cheapest?</h3>
-    <p class="note">Same priced swaps, grouped by the UTC hour they happened. Cheapest means the lowest weighted slippage that hour. This only describes what happened in this report — it never predicts a future price or a best time.</p>
-    <div class="bars" id="best-hour-list"></div>
-    <p class="note" id="best-hour-note"></p>
-
-    <p class="eyebrow">12 — COMPARE WALLETS</p>
-    <h3>Which wallet executed better?</h3>
-    <p class="note">This report is Wallet A. Load a second captured sample JSON (same format: wallet, trades, ohlcv_minute_by_pool) to compare it side by side. Lower weighted slippage wins — the better number in each row is highlighted.</p>
-    <div class="row">
-      <label class="file-button button" for="compare-file">Compare with another wallet</label>
-      <input id="compare-file" type="file" accept="application/json,.json" hidden>
-      <button id="clear-compare" class="button" type="button" hidden>Clear comparison</button>
-    </div>
-    <p class="note" id="compare-status">No second wallet loaded yet — the comparison appears here once you load one.</p>
-    <div id="compare-result" hidden>
-      <p class="verdict" id="compare-verdict"></p>
+      <p class="eyebrow">07 — BEST FILLS</p>
+      <h3>Fills that beat the market</h3>
+      <p class="note">Negative cost is good: these swaps executed better than the interpolated market price.</p>
       <div class="table-wrap">
-        <table id="compare-table">
-          <thead><tr><th></th><th id="compare-head-a">Wallet A</th><th id="compare-head-b">Wallet B</th></tr></thead>
+        <table id="best-table">
+          <thead><tr><th>Time (UTC)</th><th>Side</th><th>Fill vs market</th><th>Saved</th><th>Tx</th></tr></thead>
           <tbody></tbody>
         </table>
       </div>
-    </div>
 
-    <p class="eyebrow">13 — EXECUTION RECEIPT</p>
-    <h3>Your receipt, ready to share</h3>
-    <p class="note">Every number below is from this report — nothing added, nothing guessed. Copy it as plain text to paste anywhere.</p>
-    <div class="receipt-card" id="receipt-card">
-      <div class="receipt-head">
-        <svg class="receipt-logo" aria-hidden="true"><use href="#st-logo-symbol"/></svg>
-        <div>
-          <p class="receipt-title">SlipTrace — execution receipt</p>
-          <p class="receipt-sub">Solana execution-quality report · Data: CoinGecko API</p>
+      <p class="eyebrow">08 — WORST FILLS</p>
+      <h3>Where you paid the most</h3>
+      <div class="table-wrap">
+        <table id="worst-table">
+          <thead><tr><th>Time (UTC)</th><th>Side</th><th>Fill vs market</th><th>Hidden cost</th><th>Tx</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+
+      <p class="eyebrow">14 — EVERY PRICED SWAP</p>
+      <h3>The full receipt</h3>
+      <div class="row filters">
+        <label class="inline-label" for="side-filter">Side</label>
+        <select id="side-filter">
+          <option value="all">All</option>
+          <option value="buy">Buys only</option>
+          <option value="sell">Sells only</option>
+        </select>
+        <label class="inline-label" for="sort-select">Sort by</label>
+        <select id="sort-select">
+          <option value="time-desc">Newest first</option>
+          <option value="cost-desc">Hidden cost (high first)</option>
+          <option value="slippage-desc">Slippage (high first)</option>
+          <option value="volume-desc">Volume (high first)</option>
+        </select>
+      </div>
+      <div class="table-wrap">
+        <table id="trades-table">
+          <thead><tr><th>Time (UTC)</th><th>Side</th><th>Volume</th><th>Fill price</th><th>Market price</th><th>Slippage</th><th>Hidden cost</th><th>Confidence</th><th>Tx</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <p class="note" id="unpriced-note"></p>
+
+        </details>
+
+    <details class="group">
+      <summary>Pools — where the cost lives, and how healthy each pool is</summary>
+  <p class="eyebrow">04 — WHERE THE COST LIVES</p>
+      <h3>Hidden cost by DEX</h3>
+      <p class="note">Same swaps, grouped by the DEX that executed them. The bar is the hidden cost; a negative cost means fills on that DEX beat the market on balance.</p>
+      <div class="bars" id="dex-list"></div>
+
+      <h3>Buys vs sells</h3>
+          <div class="table-wrap">
+        <table id="side-table">
+          <thead><tr><th>Side</th><th>Swaps</th><th>Volume</th><th>Hidden cost</th><th>Weighted slippage</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+
+      <p class="eyebrow">09 — POOLS TO WATCH</p>
+      <h3>Pools that cost you the most</h3>
+      <p class="note">Same priced swaps, grouped by pool, worst first. A pool is flagged when its weighted slippage is over 50 bps, or when it alone accounts for more than half of this report's hidden cost.</p>
+      <div id="pool-watch-list"></div>
+      <p class="note" id="pool-watch-note"></p>
+
+      <p class="eyebrow">10 — POOL HEALTH</p>
+      <h3>How healthy is each pool?</h3>
+      <p class="note" id="pool-health-formula">Score = 100 − slippage in bps (capped at 90) − 5 × unpriced swaps in the pool. Bands: 80+ Healthy, 50–79 Watch, below 50 Risky. A pool with no priced swaps gets no score.</p>
+      <div id="pool-health-list"></div>
+      <p class="note" id="pool-health-note"></p>
+
+      <p class="eyebrow">11 — BEST TIME TO TRADE</p>
+      <h3>When were fills cheapest?</h3>
+      <p class="note">Same priced swaps, grouped by the UTC hour they happened. Cheapest means the lowest weighted slippage that hour. This only describes what happened in this report — it never predicts a future price or a best time.</p>
+      <div class="bars" id="best-hour-list"></div>
+      <p class="note" id="best-hour-note"></p>
+
+        </details>
+
+    <details class="group">
+      <summary>Compare &amp; share — another wallet, receipt, export</summary>
+  <p class="eyebrow">12 — COMPARE WALLETS</p>
+      <h3>Which wallet executed better?</h3>
+      <p class="note">This report is Wallet A. Load a second captured sample JSON to compare it side by side.</p>
+      <div class="row">
+        <label class="file-button button" for="compare-file">Compare with another wallet</label>
+        <input id="compare-file" type="file" accept="application/json,.json" hidden>
+        <button id="clear-compare" class="button" type="button" hidden>Clear comparison</button>
+      </div>
+      <p class="note" id="compare-status">No second wallet loaded yet — the comparison appears here once you load one.</p>
+      <div id="compare-result" hidden>
+        <p class="verdict" id="compare-verdict"></p>
+        <div class="table-wrap">
+          <table id="compare-table">
+            <thead><tr><th></th><th id="compare-head-a">Wallet A</th><th id="compare-head-b">Wallet B</th></tr></thead>
+            <tbody></tbody>
+          </table>
         </div>
       </div>
-      <div id="receipt-rows"></div>
-    </div>
-    <div class="row">
-      <button id="copy-receipt" class="button primary" type="button">Copy receipt text</button>
-    </div>
-    <p class="note" id="receipt-status"></p>
 
-    <p class="eyebrow">14 — EVERY PRICED SWAP</p>
-    <h3>The full receipt</h3>
-    <div class="row filters">
-      <label class="inline-label" for="side-filter">Side</label>
-      <select id="side-filter">
-        <option value="all">All</option>
-        <option value="buy">Buys only</option>
-        <option value="sell">Sells only</option>
-      </select>
-      <label class="inline-label" for="sort-select">Sort by</label>
-      <select id="sort-select">
-        <option value="time-desc">Newest first</option>
-        <option value="cost-desc">Hidden cost (high first)</option>
-        <option value="slippage-desc">Slippage (high first)</option>
-        <option value="volume-desc">Volume (high first)</option>
-      </select>
-    </div>
-    <div class="table-wrap">
-      <table id="trades-table">
-        <thead><tr><th>Time (UTC)</th><th>Side</th><th>Volume</th><th>Fill price</th><th>Market price</th><th>Slippage</th><th>Hidden cost</th><th>Confidence</th><th>Tx</th></tr></thead>
-        <tbody></tbody>
-      </table>
-    </div>
-    <p class="note" id="unpriced-note"></p>
+      <p class="eyebrow">13 — EXECUTION RECEIPT</p>
+      <h3>Your receipt, ready to share</h3>
+      <p class="note">Every number is from this report — nothing added, nothing guessed.</p>
+      <div class="receipt-card" id="receipt-card">
+        <div class="receipt-head">
+          <svg class="receipt-logo" aria-hidden="true"><use href="#st-logo-symbol"/></svg>
+          <div>
+            <p class="receipt-title">SlipTrace — execution receipt</p>
+            <p class="receipt-sub">Solana execution-quality report · Data: CoinGecko API</p>
+          </div>
+        </div>
+        <div id="receipt-rows"></div>
+      </div>
+      <div class="row">
+        <button id="copy-receipt" class="button primary" type="button">Copy receipt text</button>
+      </div>
+      <p class="note" id="receipt-status"></p>
 
-    <p class="eyebrow">15 — TAKE IT WITH YOU</p>
-    <h3>Share &amp; export</h3>
-    <label for="share-text">Share summary</label>
-    <textarea id="share-text" rows="4" readonly></textarea>
-    <div class="row">
-      <button id="copy-share" class="button primary" type="button">Copy summary</button>
-      <button id="export-json" class="button" type="button">Export report (JSON)</button>
-      <button id="export-csv" class="button" type="button">Export swaps (CSV)</button>
-    </div>
-    <p class="note" id="export-status"></p>
-  </section>
+      <p class="eyebrow">15 — TAKE IT WITH YOU</p>
+      <h3>Share &amp; export</h3>
+      <label for="share-text">Share summary</label>
+      <textarea id="share-text" rows="4" readonly></textarea>
+      <div class="row">
+        <button id="copy-share" class="button primary" type="button">Copy summary</button>
+        <button id="export-json" class="button" type="button">Export report (JSON)</button>
+        <button id="export-csv" class="button" type="button">Export swaps (CSV)</button>
+      </div>
+      <p class="note" id="export-status"></p>
+    </details>
 
-  <section class="panel" aria-label="Methodology">
+  </section>  <section class="panel" id="how-panel" aria-label="Methodology">
+    <details class="group">
+      <summary>How it works — method, limits, and how to check another wallet</summary>
     <p class="eyebrow">HOW IT WORKS</p>
     <h2>The receipt, explained</h2>
     <ol class="method">
@@ -302,6 +334,8 @@
       <li>This is an execution report, not trading advice, and it never predicts prices.</li>
     </ul>
     <p class="note">Market data: CoinGecko API. Trade and price data shown here is CoinGecko data; see <a href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer">coingecko.com/en/api</a> for attribution. Solana addresses and transactions link to the public Solana explorer.</p>
+    <p class="note">Another wallet, server-side: <code>python3 scripts/capture-sample.py --wallet &lt;address&gt;</code> (uses the registered CoinGecko connection), then "Load a captured sample JSON".</p>
+    </details>
   </section>
 </main>
 

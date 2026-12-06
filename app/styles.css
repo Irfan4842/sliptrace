@@ -40,8 +40,12 @@ body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
 .dial-arc { stroke: var(--lime); stroke-width: 12; stroke-linecap: round; }
 .dial-needle line { stroke: #fff; stroke-width: 3; stroke-linecap: round; }
 .dial-hub { fill: var(--lime); }
+.dial-title { font-family: var(--mono); font-size: 0.78rem; font-weight: 800; letter-spacing: 0.16em; text-transform: uppercase; color: var(--lime); margin: 2px 0 6px; }
 .dial-grade { font-size: 3.4rem; font-weight: 800; line-height: 1; margin: 0; font-family: var(--mono); }
+.dial-meaning { color: #fff; font-weight: 600; margin: 8px 0 2px; font-size: 1rem; }
 .dial-bps { font-family: var(--mono); color: #c7d2e0; margin: 6px 0 2px; font-size: 0.95rem; }
+.dial-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; list-style: none; padding: 0; margin: 10px 0 2px; font-family: var(--mono); font-size: 0.78rem; color: #9fb0c8; }
+.dial-legend b { color: var(--lime); }
 .dial-scale { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 0.72rem; color: #7d8ea6; margin: 8px 4px 4px; }
 
 main { padding: 22px 0; }
@@ -63,8 +67,8 @@ input[type="range"] { width: 100%; accent-color: var(--lime-dark); min-height: 3
 .button:hover { opacity: 0.85; }
 .file-button { cursor: pointer; }
 .note { color: var(--muted); font-size: 0.92rem; }
-code { background: #eef3d8; padding: 1px 5px; border-radius: 5px; font-size: 0.88rem; }
-.meta { font-weight: 600; }
+code { background: #eef3d8; padding: 1px 5px; border-radius: 5px; font-size: 0.88rem; overflow-wrap: anywhere; }
+.meta { font-weight: 600; overflow-wrap: anywhere; }
 .live-badge { display: inline-block; background: var(--lime); color: var(--navy); font-family: var(--mono); font-weight: 800; font-size: 0.8rem; letter-spacing: 0.08em; border-radius: 999px; padding: 4px 12px; margin: 4px 0 8px; }
 .button:disabled { opacity: 0.55; cursor: wait; }
 .verdict { font-size: 1.15rem; font-weight: 600; border-left: 5px solid var(--lime); padding-left: 14px; margin: 12px 0; }
@@ -82,7 +86,7 @@ code { background: #eef3d8; padding: 1px 5px; border-radius: 5px; font-size: 0.8
 .sim-controls label:first-child { margin-top: 0; }
 .sim-controls output { font-family: var(--mono); font-weight: 700; color: var(--lime-dark); }
 .sim-presets { display: flex; gap: 8px; margin-top: 8px; }
-.sim-presets button { font-family: var(--mono); font-weight: 700; border: 1.5px solid var(--navy); background: #fff; border-radius: 999px; padding: 6px 12px; cursor: pointer; }
+.sim-presets button { font-family: var(--mono); font-weight: 700; border: 1.5px solid var(--navy); background: #fff; border-radius: 999px; padding: 6px 12px; cursor: pointer; min-height: 44px; }
 .sim-presets button.active { background: var(--lime); }
 .sim-result { font-family: var(--mono); }
 .sim-result .big { font-size: 1.9rem; font-weight: 800; color: var(--lime-dark); }
@@ -123,9 +127,9 @@ td.better { background: #e9ff8a; font-weight: 700; }
 .receipt-logo { width: 44px; height: 44px; flex-shrink: 0; }
 .receipt-title { font-weight: 800; margin: 0; }
 .receipt-sub { color: var(--muted); font-size: 0.85rem; margin: 2px 0 0; }
-.receipt-row { display: flex; justify-content: space-between; gap: 12px; font-family: var(--mono); font-size: 0.9rem; padding: 4px 0; }
-.receipt-row span:first-child { color: var(--muted); }
-.receipt-row strong { text-align: right; }
+.receipt-row { display: flex; justify-content: space-between; gap: 12px; font-family: var(--mono); font-size: 0.9rem; padding: 4px 0; overflow-wrap: anywhere; }
+.receipt-row span:first-child { color: var(--muted); flex-shrink: 0; }
+.receipt-row strong { text-align: right; min-width: 0; overflow-wrap: anywhere; }
 
 /* Pool health: score bar is green when healthy, amber on watch, red when risky. */
 .bar-fill.healthy { background: var(--lime-dark); }
@@ -135,7 +139,7 @@ td.better { background: #e9ff8a; font-weight: 700; }
 .health-watch { color: #9a6d00; font-weight: 800; }
 .health-risky { color: var(--red); font-weight: 800; }
 
-.table-wrap { overflow-x: auto; }
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
 table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
 th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; font-family: var(--mono); }
 th { background: var(--navy); color: #fff; }
@@ -146,9 +150,37 @@ td.pos { color: var(--red); }
 
 @media (max-width: 720px) {
   .hero-grid { grid-template-columns: 1fr; }
-  .hero h1 { font-size: 2rem; }
+  .hero h1 { font-size: 1.7rem; }
   .sim { grid-template-columns: 1fr; }
   .size-cards { grid-template-columns: 1fr; }
-  .bar-row { grid-template-columns: 120px 1fr 110px; font-size: 0.8rem; }
+  /* Bar rows stack on mobile: label + value on the first line, the bar
+     full-width below — the old 120px/1fr/110px grid squeezed the bar to
+     ~40px and wrapped every label onto 3–4 lines. */
+  .bar-row { grid-template-columns: 1fr auto; grid-template-rows: auto auto; row-gap: 4px; font-size: 0.85rem; }
+  .bar-row .bar-label { overflow-wrap: anywhere; }
+  .bar-row .bar-track { grid-column: 1 / -1; }
+  .bar-row .bar-value { text-align: right; }
   .panel { padding: 16px; }
 }
+
+/* Sticky topbar: logo + 2 links, always reachable. */
+.topbar { position: sticky; top: 0; z-index: 40; background: var(--navy); border-bottom: 2px solid var(--lime); }
+.topbar-inner { display: flex; align-items: center; justify-content: space-between; min-height: 52px; }
+.brand { display: inline-flex; align-items: center; gap: 2px; color: #fff; font-weight: 800; font-size: 1.05rem; text-decoration: none; letter-spacing: -0.01em; }
+.brand .logo-mark { margin-right: 6px; }
+.topnav { display: flex; gap: 18px; }
+.topnav a { color: #c7d2e0; text-decoration: none; font-weight: 600; font-size: 0.92rem; }
+.topnav a:hover { color: var(--lime); }
+
+/* Compact hero: one line of headline, one line of subtext. */
+.hero { padding: 22px 0 20px; }
+.hero h1 { font-size: 2.1rem; }
+
+/* Anchored sections must not hide under the sticky topbar. */
+#live-panel, #wallet-panel, #how-panel, #report-card { scroll-margin-top: 64px; }
+
+/* Collapsible report groups: the tool, not a document. */
+.group { border: 1px solid var(--line); border-radius: 12px; padding: 0 16px 4px; margin: 14px 0; background: #fff; }
+.group > summary { cursor: pointer; font-weight: 700; font-size: 1.05rem; padding: 14px 0 10px; list-style-position: inside; }
+.group > summary:hover { color: var(--lime-dark); }
+.group[open ] > summary { border-bottom: 1px solid var(--line); margin-bottom: 10px; }

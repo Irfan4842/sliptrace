@@ -167,3 +167,65 @@ passed through a shell); its fetch/OHLCV logic mirrors
 - Pool health on the bundled sample: byreal 49.5 Risky (50.46 bps);
   all other pools 96.6-100 Healthy. Formula in the UI:
   score = 100 − slippage bps (capped 90) − 5 × unpriced swaps.
+
+## 2026-12-06 — mobile + empty wallet input + dial labels
+- Real 390px render (new `scripts/verify-mobile.mjs`, playwright-core +
+  the VM's cached Chromium, `npm run verify:mobile`): PASS. Before the
+  fix the render showed body scrollWidth 505 at a 390 viewport, the
+  report meta's full wallet address clipped off the panel edge
+  (meta scrollWidth 433 vs clientWidth 324), and the DEX/distribution
+  bar rows squeezed the bar to ~40px with labels wrapping onto 3-4
+  lines. After the fix: docScrollWidth = bodyScrollWidth = innerWidth
+  = 390, scrollY 0, zero elements wider than the viewport outside
+  tables, meta 324 = 324, full-page screenshot 390 wide.
+- Wallet input now starts EMPTY (placeholder only). The bundled demo
+  still loads, but its address is shown only truncated in a note:
+  "Demo sample loaded (wallet A8A9…29sL, captured 2026-12-05) — paste
+  your own wallet above to check yours." The report meta, receipt and
+  status lines also use the truncated form. The only remaining
+  walletInput assignment is the user's own connected wallet.
+- Dial now explains itself: heading "Execution grade", grade letter
+  plus meaning ("C — Noticeable cost, not extreme"), "36.66 bps
+  weighted slippage", and an A–F legend (A ≤10, B ≤25, C ≤50, D ≤100,
+  F >100 bps). New core `gradeMeaning()` with tests.
+- Other mobile fixes found by the render: bar rows stack (label +
+  value on line one, bar full-width below) under 720px; cap preset
+  buttons are now 44px tap targets; long text (meta, code) wraps with
+  overflow-wrap: anywhere; tables keep horizontal scroll inside
+  .table-wrap.
+- Tests 52/52 pass (was 47; +2 grade-meaning, +3 UI). Scroll check
+  PASS. Bundled sample totals unchanged: 10 swaps, $5,592.30, $20.50,
+  36.66 bps, grade C. All 5 unique features still present.
+- Not done here: no deploy, no live wallet fetch from the browser,
+  no push to GitHub.
+
+## Clean-website redesign (2026-12-06, applied from docs/REDESIGN_PLAN.md)
+
+- Sticky topbar with the ribbon-S logo + "Live check" / "How it works"
+  links; brand link returns to the top. Compact one-line hero
+  ("Every swap has a price. Find yours.") with the dial untouched
+  (title, meaning, A–F legend).
+- The 15 stacked report sections are now 4 collapsible `<details>`
+  groups (Summary open by default; Fills / Pools / Compare & share
+  closed) plus Methodology as a closed 5th group. No element id was
+  renamed, removed, or duplicated; `app/main.js` is unchanged except
+  the one allowed addition: tapping the topbar "How it works" link
+  opens the closed Methodology details.
+- Tool panels trimmed to one line each; the capture-sample.py command
+  moved into the How-it-works details. Wallet/live inputs still start
+  empty.
+- Verification: `npm test` 56/56 pass (was 52; +4 new clean-website UI
+  tests). `node scripts/verify-scroll.mjs` PASS (0 scrollIntoView on
+  load, scrollTo(0,0), grade C). `npm run verify:mobile` PASS on a
+  real 390px render (scrollY 0, no overflow, empty inputs, dial
+  explained). New `scripts/verify-tapthrough.mjs`: every group opens
+  on tap, cap slider recomputes ($16.77 saved at 10 bps), side filter
+  narrows to 4 buy rows, copy receipt works, totals unchanged.
+  Bundled sample totals unchanged: 10 swaps, $5,592.30, $20.50,
+  36.66 bps, grade C. All features still reachable and working.
+- One plan deviation, fixed in the test: the plan's group test asserted
+  the open `<details>` tag itself matched /Summary/, but the tag
+  contains no summary text — the test now checks the `<summary>` that
+  follows the open tag.
+- Not done here: no deploy, no data invented, no features deleted,
+  no push to GitHub.

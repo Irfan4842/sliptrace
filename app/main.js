@@ -14,6 +14,7 @@ import {
   extractOhlcvList,
   formatBps,
   formatUsd,
+  gradeMeaning,
   mapGeckoTerminalTrades,
   poolWarningLine,
   topPoolsFromTokenResponse,
@@ -30,6 +31,7 @@ const els = {
   connectWallet: $("#connect-wallet"),
   sampleFile: $("#sample-file"),
   walletStatus: $("#wallet-status"),
+  demoNote: $("#demo-note"),
   liveMode: $("#live-mode"),
   liveMax: $("#live-max"),
   liveAddress: $("#live-address"),
@@ -49,6 +51,7 @@ const els = {
   dialArc: $("#dial-arc"),
   dialNeedle: $("#dial-needle"),
   dialGrade: $("#dial-grade"),
+  dialMeaning: $("#dial-meaning"),
   dialBps: $("#dial-bps"),
   capSlider: $("#cap-slider"),
   capInput: $("#cap-input"),
@@ -143,6 +146,11 @@ function renderDial(report) {
   els.dialArc.style.strokeDasharray = `${(clamped / 100) * ARC_LENGTH} ${ARC_LENGTH}`;
   els.dialNeedle.setAttribute("transform", `rotate(${-90 + (clamped / 100) * 180} 100 108)`);
   setText(els.dialGrade, report.grade ?? "—");
+  const meaning = gradeMeaning(report.grade);
+  setText(
+    els.dialMeaning,
+    report.grade ? `${report.grade} — ${meaning}` : "No grade — nothing priced",
+  );
   setText(
     els.dialBps,
     bps === null ? "No priced swaps — no grade" : `${formatBps(bps)} weighted slippage`,
@@ -669,9 +677,21 @@ function renderReport(sample, options = {}) {
   });
   currentReport = report;
   currentSample = sample;
-  els.walletInput.value = sample.wallet;
+  // The wallet input is NEVER prefilled: it starts empty and stays empty
+  // unless the user types or connects their own wallet. The bundled demo
+  // sample still renders, but its address is only ever shown truncated.
   els.reportCard.hidden = false;
-  const label = sample.reportLabel || `wallet ${sample.wallet}`;
+  const label = sample.reportLabel || `wallet ${short(sample.wallet)}`;
+  if (sample.source === "live-geckoterminal" || sample.source === "live-server") {
+    els.demoNote.hidden = true;
+  } else {
+    const captured = (sample.captured_at_utc || "").slice(0, 10) || "2026-12-05";
+    setText(
+      els.demoNote,
+      `Demo sample loaded (wallet ${short(sample.wallet)}, captured ${captured}) — paste your own wallet above to check yours.`,
+    );
+    els.demoNote.hidden = false;
+  }
   const fetchedAt = sample.fetched_at_utc || sample.captured_at_utc;
   if (sample.source === "live-geckoterminal") {
     els.liveBadge.hidden = false;
@@ -701,7 +721,7 @@ function renderReport(sample, options = {}) {
     els.liveBadge.hidden = true;
     setText(
       els.reportMeta,
-      `Wallet ${sample.wallet} — ${report.tradeCount} swaps in the sampled window ` +
+      `Wallet ${short(sample.wallet)} — ${report.tradeCount} swaps in the sampled window ` +
         `(${sample.trades[sample.trades.length - 1]?.block_timestamp || "?"} to ` +
         `${sample.trades[0]?.block_timestamp || "?"}). Sample captured ${sample.captured_at_utc} from CoinGecko.`,
     );
@@ -764,13 +784,13 @@ els.loadSample.addEventListener("click", () => {
   if (typed && typed !== sample.wallet) {
     setText(
       els.walletStatus,
-      `That wallet (${typed.slice(0, 12)}…) is not the bundled sample. This button only loads the bundled sample for wallet ${sample.wallet}. To see YOUR wallet, paste the full address in chat and I will capture a fresh CoinGecko sample for it — or run the SlipTrace server and use its live wallet check.`,
+      `That wallet (${short(typed)}) is not the bundled sample. This button only loads the bundled sample for wallet ${short(sample.wallet)}. To see YOUR wallet, use the live wallet check (when served by the server) or load a captured sample JSON for it.`,
     );
     return;
   }
   try {
     renderReport(sample);
-    setText(els.walletStatus, `Loaded the real CoinGecko sample for wallet ${sample.wallet}.`);
+    setText(els.walletStatus, `Loaded the real CoinGecko sample for wallet ${short(sample.wallet)}.`);
   } catch (error) {
     setText(els.walletStatus, `Could not build the report: ${error.message}`);
   }
@@ -1143,6 +1163,12 @@ els.exportCsv.addEventListener("click", () => {
   if (!currentReport) return;
   download(`sliptrace-swaps-${currentReport.wallet.slice(0, 8)}.csv`, reportToCsv(currentReport), "text/csv");
   setText(els.exportStatus, "Swaps CSV downloaded.");
+});
+
+// Topbar "How it works" link: an anchor to a closed <details> lands on
+// its summary but leaves it closed, so open it on tap.
+document.querySelector('.topnav a[href="#how-panel"]')?.addEventListener("click", () => {
+  document.querySelector("#how-panel details")?.setAttribute("open", "");
 });
 
 // Auto-load the bundled sample in the single-file preview so the report is

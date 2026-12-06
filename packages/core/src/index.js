@@ -791,6 +791,25 @@ export function verdictFor(grade, weightedSlippageBps) {
   }
 }
 
+// Short plain-words meaning of a grade, for the dial label.
+// Returns null for no grade / unknown grade.
+export function gradeMeaning(grade) {
+  switch (grade) {
+    case "A":
+      return "Excellent — fills tracked the market closely";
+    case "B":
+      return "Good — fills were mostly tight";
+    case "C":
+      return "Noticeable cost, not extreme";
+    case "D":
+      return "High cost";
+    case "F":
+      return "Very high cost";
+    default:
+      return null;
+  }
+}
+
 // Grade on volume-weighted average slippage. Null when nothing could be
 // priced: no grade can be honestly given.
 export function gradeFor(weightedSlippageBps, pricedCount) {
